@@ -55,6 +55,8 @@ You write and manage notes inside the plugin UI in Super Productivity.
 - Attachments can be added from the composer
 - Use the card menu to pin, archive, restore, or change a note's visibility. Archived notes appear in **Archived** rather than the main timeline.
 - Click a hashtag to filter the timeline by that tag.
+- Tag completion recognizes nested paths and Unicode tag characters. When a tag is selected, the composer offers it as a one-click suggestion until it is present in the draft.
+- Save named Views from the current filters. A View can also include a safe, CEL-inspired expression subset, for example `content.contains("meeting") && pinned == true`. Expressions support `content`, `tag`, `visibility`, `pinned`, `archived`, `hasAttachment`, `createdAt`, and `updatedAt`, with `&&`, `||`, comparisons, parentheses, and `contains`/`startsWith`/`endsWith` string methods; full Memos CEL compatibility is not implied.
 - Select a date in the mini calendar to filter notes by their local creation date; select it again or choose **Show all dates** to clear the filter.
 - Filter pinned notes or notes with attachments, sort by creation or update date, or choose **Dates** to group notes by their local creation date.
 - Markdown is rendered without raw HTML. Checklist controls change the note's Markdown text.
@@ -115,9 +117,11 @@ Open **+ → Link memo**, search the content of your synced notes, and select a 
 
 ## Composer and filters
 
-The composer starts with private visibility. Its **+** menu also offers Markdown preview and focus mode. Drafts, including unsaved attachments, survive switching views during the current Super Productivity session.
+The composer starts with private visibility. Its **+** menu also offers Markdown preview and focus mode. Drafts persist on the current device across plugin reloads, including attachment payloads. They are not synchronized to other devices until saved as a memo.
 
-Open **Filters & display** to save the current search, tag, date, note filter, and archive scope. Saved filters are stored on the current device. Open **Settings → Synchronization** for the status, manual sync, and sync log.
+Open **Filters & display** to save the current search, tag, date, note filter, and archive scope as a named View. Views are part of the synchronized plugin data. Optional CEL-inspired expressions can add content, tag, visibility, pin, archive, attachment, and timestamp conditions. Open **Settings → Synchronization** for the status, manual sync, and sync log.
+
+See the [feature roadmap](docs/ROADMAP.md) for planned Memos capabilities and the current priorities.
 
 ## Shortcuts
 

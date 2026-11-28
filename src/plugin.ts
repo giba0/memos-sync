@@ -1,7 +1,7 @@
 import { renderMarkdown, toggleChecklistLine } from './ui/markdown';
 import { MemosClient } from './adapters/memos-client';
 import { fetchRemoteMemosForSync } from './adapters/remote-memos';
-import { deleteAttachments, loadAttachment, storeAttachments } from './adapters/local-attachments';
+import { deleteAttachments, deleteDraftAttachments, loadAttachment, loadDraftAttachment, storeAttachments, storeDraftAttachment } from './adapters/local-attachments';
 import { decodeState, encodeState } from './adapters/state-storage';
 import { uploadAttachment } from './adapters/upload';
 import { consumeEvents, eventsUnavailable } from './adapters/event-stream';
@@ -21,6 +21,10 @@ declare const PluginAPI: {
     type?: 'SUCCESS' | 'ERROR' | 'INFO' | 'WARNING';
   }): void;
   showIndexHtmlAsView(): void;
+  getTasks?(): Promise<Array<{ id: string; title: string; notes?: string | null; isDone?: boolean }>>;
+  getArchivedTasks?(): Promise<Array<{ id: string; title: string; notes?: string | null; isDone?: boolean }>>;
+  updateTask?(taskId: string, updates: { notes: string }): Promise<unknown>;
+  selectTask?(taskId: string): void;
   registerShortcut(shortcut: {
     keys: string;
     label: string;
@@ -37,6 +41,7 @@ interface PluginState {
   mappingStore: MappingStore;
   syncLog: SyncLogEntry[];
   deletedRemoteMemoIds: string[];
+  savedViews: Array<{ id: string; name: string; search?: string; tag?: string | null; date?: string | null; kind?: string; archived?: boolean; sort?: string; display?: string; expression?: string }>;
 }
 
 const DEFAULT_CONFIG: PluginConfig = {
@@ -61,6 +66,7 @@ let state: PluginState = {
   mappingStore: { ...DEFAULT_MAPPING_STORE },
   syncLog: [],
   deletedRemoteMemoIds: [],
+  savedViews: [],
 };
 
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null;
@@ -73,6 +79,82 @@ let eventSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let eventPending = false;
 let saveSyncPending = false;
 let saveSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+const TASK_MEMO_LINKS_START = '<!-- memos-sync-links:start -->';
+const TASK_MEMO_LINKS_END = '<!-- memos-sync-links:end -->';
+
+function escapeMarkdownLabel(value: string): string {
+  return value.replace(/[\\[\]]/g, '\\$&').replace(/\r?\n/g, ' ');
+}
+
+function memoUrl(memoId: string): string {
+  try {
+    if (!state.config.memosBaseUrl) return '';
+    const base = new URL(state.config.memosBaseUrl);
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password) return '';
+    base.pathname = `${base.pathname.replace(/\/+$/, '')}/memos/${encodeURIComponent(memoId)}`;
+    base.search = '';
+    base.hash = '';
+    return base.href;
+  } catch {
+    return '';
+  }
+}
+
+function taskMemoLinkBlock(links: Array<{ title: string; url: string }>): string {
+  if (!links.length) return '';
+  return `${TASK_MEMO_LINKS_START}\n**Linked memos:** ${links.map(({ title, url }) => `[${escapeMarkdownLabel(title)}](${url})`).join(' · ')}\n${TASK_MEMO_LINKS_END}`;
+}
+
+function replaceTaskMemoLinkBlock(notes: string, block: string): string {
+  const managedBlock = new RegExp(`${TASK_MEMO_LINKS_START}[\\s\\S]*?${TASK_MEMO_LINKS_END}`);
+  if (managedBlock.test(notes)) return notes.replace(managedBlock, block);
+  if (!block) return notes;
+  return notes + (notes && !notes.endsWith('\n') ? '\n\n' : notes ? '\n' : '') + block;
+}
+
+async function syncTaskMemoBacklinks(): Promise<void> {
+  if (!PluginAPI.getTasks || !PluginAPI.getArchivedTasks || !PluginAPI.updateTask) return;
+  const notesById = new Map(state.notes.map((note) => [note.id, note]));
+  const linksByTask = new Map<string, Array<{ title: string; url: string }>>();
+  for (const [localNoteId, note] of notesById) {
+    const mapping = state.mappingStore.mappings.find((entry) => entry.localNoteId === localNoteId && entry.state !== 'remote-missing');
+    if (!mapping || !note.relatedTaskIds?.length) continue;
+    const title = note.visibility === 'PUBLIC' || note.visibility === 'PROTECTED'
+      ? deriveNoteTitle(note.content) || 'Untitled memo'
+      : 'Private memo';
+    const url = memoUrl(mapping.memoId);
+    if (!url) continue;
+    const link = { title, url };
+    for (const taskId of note.relatedTaskIds) {
+      const links = linksByTask.get(taskId) ?? [];
+      links.push(link);
+      linksByTask.set(taskId, links);
+    }
+  }
+
+  let activeTasks: Awaited<ReturnType<NonNullable<typeof PluginAPI.getTasks>>>;
+  let archivedTasks: Awaited<ReturnType<NonNullable<typeof PluginAPI.getArchivedTasks>>>;
+  try {
+    [activeTasks, archivedTasks] = await Promise.all([PluginAPI.getTasks(), PluginAPI.getArchivedTasks()]);
+  } catch (error) {
+    console.warn('Could not read task notes to reconcile memo links.', error);
+    return;
+  }
+  const tasks = new Map([...activeTasks, ...archivedTasks].map((task) => [task.id, task]));
+  for (const [taskId, task] of tasks) {
+    const currentNotes = task.notes ?? '';
+    if (!linksByTask.has(taskId) && !currentNotes.includes(TASK_MEMO_LINKS_START)) continue;
+    const nextNotes = replaceTaskMemoLinkBlock(currentNotes, taskMemoLinkBlock(linksByTask.get(taskId) ?? []));
+    if (nextNotes !== currentNotes) {
+      try {
+        await PluginAPI.updateTask(taskId, { notes: nextNotes });
+      } catch (error) {
+        console.warn(`Could not update memo links for task ${taskId}.`, error);
+      }
+    }
+  }
+}
 
 function scheduleSaveSync(): void {
   if (!state.config.memosBaseUrl || !state.config.memosApiToken) return;
@@ -187,6 +269,9 @@ async function loadState(): Promise<void> {
       mappingStore: parsed.mappingStore ?? { ...DEFAULT_MAPPING_STORE },
       syncLog: parsed.syncLog ?? [],
       deletedRemoteMemoIds: parsed.deletedRemoteMemoIds ?? [],
+      savedViews: Array.isArray(parsed.savedViews)
+        ? parsed.savedViews.map((view) => ({ ...view, id: view.id || createId('view') }))
+        : [],
     };
   } catch {
     stateReadError = new Error('Could not read the saved Memos Sync data. The existing data has been left intact.');
@@ -902,6 +987,7 @@ async function runSync(triggeredBy: 'manual' | 'auto' | 'hook'): Promise<void> {
     state.mappingStore.lastFullSyncAt = nowIso();
     saveState();
     appendSyncLog(results, triggeredBy);
+    await syncTaskMemoBacklinks();
 
     const conflicts = results.filter((result) => result.action === 'conflict').length;
     const errors = results.filter((result) => result.action === 'error').length;
@@ -934,6 +1020,7 @@ async function runSync(triggeredBy: 'manual' | 'auto' | 'hook'): Promise<void> {
 PluginAPI.onReady(() => {
   void loadState().then(() => {
     restartAutoSync();
+    void syncTaskMemoBacklinks().catch((error) => console.warn('Could not refresh task memo links.', error));
   }).catch((error) => showSnack(error.message, 'ERROR'));
   PluginAPI.registerShortcut({
     keys: 'ctrl+alt+m',
@@ -985,6 +1072,9 @@ const composerDrafts = new Map<string, {
     return new Response(stream).text();
   },
   getComposerDrafts: () => composerDrafts,
+  storeDraftAttachment,
+  loadDraftAttachment,
+  deleteDraftAttachments,
   saveComposerNote: async (
     noteId: string | null,
     content: string,
@@ -993,6 +1083,7 @@ const composerDrafts = new Map<string, {
     removed: string[],
     originalUpdatedAt?: string,
     relatedMemoNames?: string[],
+    relatedTaskIds?: string[],
   ) => {
     function currentNote() {
       const existing = noteId ? getLocalNote(noteId) ?? null : null;
@@ -1025,6 +1116,7 @@ const composerDrafts = new Map<string, {
       content,
       visibility,
       relatedMemoNames: relatedMemoNames ?? existing?.relatedMemoNames,
+      relatedTaskIds: [...new Set(relatedTaskIds ?? existing?.relatedTaskIds ?? [])],
       attachments: [
         ...(existing?.attachments ?? []).filter((attachment) => !removed.includes(attachment.id)),
         ...localAttachments.map((attachment) => ({ ...attachment, base64Content: undefined, devicePayload: true })),
@@ -1050,6 +1142,7 @@ const composerDrafts = new Map<string, {
       stateRevision++;
     }
     scheduleSaveSync();
+    void syncTaskMemoBacklinks().catch((error) => console.warn('Could not update task memo links.', error));
     const removedPayloads = existing?.attachments.filter((item) => item.devicePayload && removed.includes(item.id)) ?? [];
     void deleteAttachments(removedPayloads.map((item) => item.id)).catch(() => {});
     return note;
@@ -1076,6 +1169,19 @@ const composerDrafts = new Map<string, {
       mapping: state.mappingStore.mappings.find((mapping) => mapping.localNoteId === note.id) ?? null,
     })),
   }),
+  getTasksForLinking: async () => {
+    if (!PluginAPI.getTasks || !PluginAPI.getArchivedTasks) throw new Error('This Super Productivity version does not expose task search to plugins.');
+    const [active, archived] = await Promise.all([PluginAPI.getTasks(), PluginAPI.getArchivedTasks()]);
+    return [...active, ...archived].map((task) => ({ id: task.id, title: task.title, notes: task.notes ?? '', isDone: !!task.isDone }));
+  },
+  openTask: (taskId: string) => {
+    if (!PluginAPI.selectTask) throw new Error('This Super Productivity version does not support opening tasks from plugins.');
+    PluginAPI.selectTask(taskId);
+  },
+  setSavedViews: (views: PluginState['savedViews']) => {
+    state.savedViews = views.map((view) => ({ ...view }));
+    void saveState().catch(() => {});
+  },
   updateConfig: (config: PluginConfig) => {
     setConfig(config);
   },
@@ -1107,6 +1213,7 @@ const composerDrafts = new Map<string, {
   deleteNote: (noteId: string) => {
     removeLocalNote(noteId);
     saveState();
+    void syncTaskMemoBacklinks();
   },
   addAttachment: (noteId: string, attachment: Omit<LocalAttachment, 'id' | 'createdAt'>) =>
     addAttachmentToNote(noteId, attachment),

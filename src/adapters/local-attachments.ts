@@ -48,3 +48,17 @@ export async function deleteAttachments(ids: string[]): Promise<void> {
     for (const id of ids) store.delete(id);
   });
 }
+
+// Composer drafts use the same device-local database, but a separate key
+// namespace so draft payloads never enter synchronized plugin state.
+export async function storeDraftAttachment(id: string, base64Content: string): Promise<void> {
+  await storeAttachments([{ id: `draft:${id}`, base64Content }]);
+}
+
+export async function loadDraftAttachment(id: string): Promise<string | undefined> {
+  return loadAttachment(`draft:${id}`);
+}
+
+export async function deleteDraftAttachments(ids: string[]): Promise<void> {
+  await deleteAttachments(ids.map((id) => `draft:${id}`));
+}
