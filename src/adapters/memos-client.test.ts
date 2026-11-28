@@ -38,6 +38,27 @@ describe('MemosClient API routes', () => {
     assert.deepEqual(paths, ['/api/memos', '/api/auth/me']);
   });
 
+  it('loads Memos Web views and applies their CEL filters to memo lists', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.includes('/memos?pageSize=1')) return json({ memos: [] });
+      if (url.endsWith('/api/users/gilberto/views')) {
+        return json({ memoViews: [{ name: 'users/gilberto/views/read-it-later', title: 'Read-it-Later', filter: 'tag in ["read-it-later"]' }] });
+      }
+      return json({ memos: [], nextPageToken: '' });
+    });
+
+    const client = new MemosClient(baseUrl, 'test-token');
+    assert.deepEqual(await client.listMemoViews('users/gilberto'), [
+      { name: 'users/gilberto/views/read-it-later', title: 'Read-it-Later', filter: 'tag in ["read-it-later"]' },
+    ]);
+    await client.listAllMemos('NORMAL', 'tag in ["read-it-later"]');
+    assert.equal(new URL(calls[1].url).pathname, '/api/users/gilberto/views');
+    assert.equal(new URL(calls[2].url).searchParams.get('filter'), '(tag in ["read-it-later"])');
+  });
+
   it('downloads attachments using authorization headers without redirects or tokens in URLs', async () => {
     let request: { url: string; init?: RequestInit } | undefined;
     mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
