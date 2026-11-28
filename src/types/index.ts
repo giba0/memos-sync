@@ -26,6 +26,7 @@ export interface LocalNote {
   updatedAt: string;
   attachments: LocalAttachment[];
   relatedMemoNames?: string[];
+  relatedTaskIds?: string[];
   state?: 'NORMAL' | 'ARCHIVED';
   pinned?: boolean;
   visibility?: 'PRIVATE' | 'PROTECTED' | 'PUBLIC' | 'SPACE';

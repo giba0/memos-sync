@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
+### Added
+
+- Link one or more Super Productivity tasks to a memo and keep backlinks in task notes.
+- Suggest the active nested tag while composing and improve Unicode hashtag completion.
+- Add named Views with a documented, safe CEL-inspired expression subset.
+- Persist unsaved composer drafts and attachment payloads across plugin reloads on the current device.
+- Add an English feature roadmap covering planned Memos capabilities.
+
 ## [0.5.2] - 2026-11-25
 
 ### Fixed

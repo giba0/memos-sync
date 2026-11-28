@@ -435,7 +435,18 @@
 
     .filters { display: grid; gap: 8px; margin: 12px 0; }
     .filters select { width: 100%; }
-    .tag-list { display: flex; flex-wrap: wrap; gap: 4px; }
+    .tag-list { display: grid; gap: 2px; }
+    .tag-tree-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; }
+    .tag-tree-item:hover, .tag-tree-item[aria-pressed="true"] { background: var(--card-bg-hover); }
+    .tag-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag-tree-label .tag-parent { color: var(--text-muted); }
+    .tag-tree-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .views-section { margin: 16px 0; }
+    .views-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: 600; }
+    .views-heading button { padding: 2px 7px; }
+    .saved-views { display: grid; gap: 2px; }
+    .saved-views button { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-views button[aria-pressed="true"] { background: var(--card-bg-hover); color: var(--accent); }
     .date-heading { color: var(--text-muted); font-size: 13px; margin: 16px 0 4px; }
 
     .timeline-attachments {
@@ -512,6 +523,7 @@
     .sidebar .tag-list:empty { display: none; }
     .timeline-wrapper { gap: 18px; }
     .composer { background: var(--sidebar-bg); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .composer { position: relative; }
     .composer textarea { min-height: 40px; max-height: 40vh; }
     .composer .attachment-list:empty { display: none; }
     .composer-toolbar { margin-top: 8px; padding-top: 8px; gap: 8px; flex-wrap: wrap; }
@@ -598,6 +610,22 @@
     .memo-links { display: flex; gap: 6px; flex-wrap: wrap; }
     .memo-links:not(:empty) { margin-top: 8px; }
     .memo-links button { font-size: 12px; }
+    #task-link-dialog { width: min(520px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow: hidden; padding: 16px; }
+    #task-link-dialog[open] { display: flex; flex-direction: column; gap: 10px; }
+    #task-link-dialog .dialog-header, #task-link-search { flex: none; }
+    #view-dialog { width: min(560px, calc(100% - 24px)); }
+    #view-dialog .view-form { display: grid; gap: 12px; margin-top: 14px; }
+    #view-dialog textarea { min-height: 92px; resize: vertical; }
+    #view-dialog .view-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    #task-link-results { max-height: min(420px, 55vh); }
+    #tag-suggestions { position: absolute; z-index: 12; top: 64px; left: 14px; width: min(400px, calc(100% - 28px)); max-height: min(300px, 45vh); overflow-y: auto; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--sidebar-bg); box-shadow: 0 8px 24px #0003; }
+    #tag-suggestions button { display: block; width: 100%; min-width: 0; padding: 7px 10px; text-align: left; border: 0; background: transparent; color: var(--fg); border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #tag-suggestions button[aria-selected="true"], #tag-suggestions button:hover { background: var(--card-bg-hover); }
+    .contextual-suggestions { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
+    .contextual-suggestions[hidden] { display: none; }
+    .contextual-suggestions button { border: 0; border-radius: 8px; padding: 5px 9px; background: var(--card-bg-hover); color: var(--fg); }
+    .task-link-result { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+    .task-link-result small { color: var(--text-muted); }
     #markup-dialog { width: min(1440px, calc(100% - 24px)); height: calc(100% - 24px); max-width: none; padding: 0; overflow: hidden; }
     #markup-frame { display: block; width: 100%; height: 100%; border: 0; }
     #attachment-preview audio { width: 100%; }
@@ -635,12 +663,6 @@
       <details>
         <summary>Filters &amp; display</summary>
         <div class="filters">
-          <label for="saved-filters">Saved filters</label>
-          <select id="saved-filters"><option value="">Choose a filter</option></select>
-          <div class="filter-bar">
-            <button id="save-filter" type="button">Save current</button>
-            <button id="remove-filter" type="button" disabled>Remove saved</button>
-          </div>
           <label for="notes-filter">Filter</label>
           <select id="notes-filter">
             <option value="all">All notes</option>
@@ -659,7 +681,15 @@
           </select>
         </div>
       </details>
-      <div id="tag-list" class="tag-list" aria-label="Tags"></div>
+      <section class="views-section" aria-label="Views">
+        <div class="views-heading"><span>Views</span><button id="save-filter" class="btn-text" type="button" aria-label="Create view" title="Create view">＋</button></div>
+        <div id="saved-views-list" class="saved-views"></div>
+        <button id="remove-filter" class="btn-text" type="button" disabled hidden>Remove selected view</button>
+      </section>
+      <section class="tag-section" aria-label="Tags">
+        <div class="views-heading"><span>Tags</span></div>
+        <div id="tag-list" class="tag-list"></div>
+      </section>
       <details>
         <summary>Calendar</summary>
         <section class="calendar" aria-label="Note calendar">
@@ -720,6 +750,8 @@
             <div><dt>New memo</dt><dd><kbd data-primary-key="N"></kbd></dd></div>
             <div><dt>Save from the editor</dt><dd><kbd data-primary-key="Enter"></kbd></dd></div>
             <div><dt>Insert a line break</dt><dd><kbd>Shift + Enter</kbd></dd></div>
+            <div><dt>Link a task from a memo</dt><dd><kbd>/task</kbd></dd></div>
+            <div><dt>Choose a tag suggestion</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></dd></div>
             <div><dt>Search outside text fields</dt><dd><kbd>/</kbd></dd></div>
             <div><dt>Move from search to results</dt><dd><kbd>↓</kbd></dd></div>
             <div><dt>Browse results or menu actions</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
@@ -756,6 +788,23 @@
         <input id="link-memo-search" type="text" aria-label="Search memo content" placeholder="Search memo content">
         <div id="link-memo-results" class="memo-link-list"></div>
       </dialog>
+      <dialog id="task-link-dialog" aria-labelledby="task-link-title">
+        <div class="dialog-header">
+          <h2 id="task-link-title">Link task</h2>
+          <button id="task-link-close" class="btn-text" type="button" aria-label="Close">✕</button>
+        </div>
+        <input id="task-link-search" type="text" aria-label="Search tasks" placeholder="Search tasks by title">
+        <div id="task-link-results" class="memo-link-list"></div>
+      </dialog>
+      <dialog id="view-dialog" aria-labelledby="view-dialog-title">
+        <div class="dialog-header"><h2 id="view-dialog-title">Create view</h2><button id="view-dialog-close" class="btn-text" type="button" aria-label="Close">✕</button></div>
+        <div class="view-form">
+          <label for="view-name">Name</label><input id="view-name" maxlength="80" placeholder="e.g. Reading list">
+          <label for="view-expression">Optional Memos-style expression</label><textarea id="view-expression" spellcheck="false" placeholder='content.contains("meeting") && pinned == true'></textarea>
+          <small>Fields: content, tag, visibility, pinned, archived, hasAttachment, createdAt, updatedAt. Supports &&, ||, comparisons, parentheses, contains, startsWith, endsWith.</small>
+        </div>
+        <div class="view-actions"><button id="view-dialog-cancel" type="button">Cancel</button><button id="view-dialog-save" class="primary" type="button">Save view</button></div>
+      </dialog>
       <dialog id="markup-dialog" aria-label="Markup">
         <iframe id="markup-frame" title="Excalidraw drawing editor" sandbox="allow-scripts allow-same-origin allow-modals"></iframe>
       </dialog>
@@ -778,7 +827,9 @@
         </div>
 
         <div class="composer">
-          <textarea id="note-editor" aria-label="Memo" placeholder="What's on your mind?"></textarea>
+          <textarea id="note-editor" aria-label="Memo" aria-autocomplete="list" aria-controls="tag-suggestions" aria-expanded="false" placeholder="What's on your mind?"></textarea>
+          <div id="tag-suggestions" role="listbox" aria-label="Tag suggestions" hidden></div>
+          <div id="contextual-suggestions" class="contextual-suggestions" aria-label="Suggestions" hidden><span aria-hidden="true">ϟ</span><span>Suggestions</span><button type="button" id="suggested-tag"></button></div>
           <div id="editor-preview" class="timeline-content" hidden></div>
           <div class="composer-toolbar">
             <div class="composer-meta" id="selected-note-meta"></div>
@@ -791,6 +842,7 @@
                   <button class="menu-item" type="button" data-action="image">Add image</button>
                   <button class="menu-item" type="button" data-action="markup">Markup</button>
                   <button class="menu-item" type="button" data-action="link">Link memo</button>
+                  <button class="menu-item" type="button" data-action="task">Link task <kbd>/task</kbd></button>
                   <button class="menu-item" type="button" data-action="preview">Markdown preview</button>
                   <button class="menu-item" type="button" data-action="focus">Focus mode</button>
                 </div>
@@ -809,6 +861,7 @@
           </div>
           <div id="editor-feedback" role="status"></div>
           <div id="editor-links" class="memo-links" aria-label="Linked memos"></div>
+          <div id="editor-task-links" class="memo-links" aria-label="Linked tasks"></div>
           <div id="editor-attachments" class="attachment-list"></div>
         </div>
 
@@ -1047,11 +1100,24 @@
     let showArchived = false;
     // The plugin host outlives the iframe when the user changes views.
     const drafts = plugin?.getComposerDrafts() || new Map();
+    const persistedDraftsKey = 'memos-sync.composer-drafts.v1';
     const composer = noteEditorEl.closest('.composer');
     const composerMenu = document.getElementById('composer-menu');
     const linkDialog = document.getElementById('link-memo-dialog');
     const linkSearch = document.getElementById('link-memo-search');
     const linkResults = document.getElementById('link-memo-results');
+    const taskLinkDialog = document.getElementById('task-link-dialog');
+    const taskLinkSearch = document.getElementById('task-link-search');
+    const taskLinkResults = document.getElementById('task-link-results');
+    const tagSuggestions = document.getElementById('tag-suggestions');
+    const contextualSuggestions = document.getElementById('contextual-suggestions');
+    const suggestedTagButton = document.getElementById('suggested-tag');
+    const taskCache = new Map();
+    let taskCandidates = [];
+    let taskCachePromise = null;
+    let tagCandidateList = [];
+    let tagActiveIndex = 0;
+    let tagTokenRange = null;
 
     function memoTargets(state) {
       const notes = new Map(state.notes.map((note) => [note.id, note]));
@@ -1071,6 +1137,16 @@
                 ? '<button type="button" data-linked-note="' + escapeHtml(target.id) + '">' + escapeHtml(memoLinkTitle(target)) + '</button>'
                 : '<span>' + escapeHtml(name) + '</span>';
             }).join('') + '</div>' : '');
+    }
+
+    function renderTaskLinks(note) {
+      const ids = note.relatedTaskIds || [];
+      if (!ids.length) return '';
+      return '<div class="memo-links" aria-label="Linked tasks">' + ids.map((id) => {
+        const task = taskCache.get(id);
+        return '<button type="button" data-task-id="' + escapeHtml(id) + '" title="Open linked task">' +
+          escapeHtml(task?.title || 'Linked task') + '</button>';
+      }).join('') + '</div>';
     }
 
     function memoLinkLines(note) {
@@ -1104,6 +1180,7 @@
           if (drafts.get(draftKey) !== draft) return;
           draft.relatedMemoNames.push(name);
           draft.dirty = true;
+          persistComposerDrafts();
           linkDialog.close();
           loadUI();
         };
@@ -1139,6 +1216,179 @@
       event.preventDefault();
     });
 
+    function renderTaskPicker() {
+      const draft = drafts.get(draftKey);
+      if (!draft) return;
+      const query = taskLinkSearch.value.trim().toLowerCase();
+      taskLinkResults.replaceChildren();
+      const filtered = taskCandidates.filter((task) => !draft.relatedTaskIds.includes(task.id) && task.title.toLowerCase().includes(query));
+      for (const task of filtered.slice(0, 100)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'memo-link-result task-link-result';
+        const title = document.createElement('strong');
+        title.textContent = task.title;
+        const detail = document.createElement('small');
+        detail.textContent = task.isDone ? 'Completed task' : 'Task';
+        button.append(title, detail);
+        button.onclick = () => {
+          if (drafts.get(draftKey) !== draft) return;
+          if (/^\s*[-*+]\s+\[[ xX]\]/m.test(task.notes || '') &&
+            !confirm('This task has a checklist in its notes. Adding the Memos link there will place a separate Markdown block after it. Continue?')) return;
+          draft.relatedTaskIds.push(task.id);
+          taskCache.set(task.id, task);
+          draft.dirty = true;
+          persistComposerDrafts();
+          taskLinkDialog.close();
+          loadUI();
+          noteEditorEl.focus();
+        };
+        taskLinkResults.append(button);
+      }
+      if (!taskLinkResults.children.length) {
+        const empty = document.createElement('div');
+        empty.className = 'memo-link-empty';
+        empty.textContent = query ? 'No matching tasks.' : 'No unlinked tasks found.';
+        taskLinkResults.append(empty);
+      }
+    }
+
+    async function openTaskPicker() {
+      if (!plugin || !drafts.has(draftKey) || savingNote || taskLinkDialog.open) return;
+      try {
+        taskCandidates = await plugin.getTasksForLinking();
+        taskCache.clear();
+        taskCandidates.forEach((task) => taskCache.set(task.id, task));
+        taskLinkSearch.value = '';
+        renderTaskPicker();
+        taskLinkDialog.showModal();
+        taskLinkSearch.focus();
+      } catch (error) {
+        feedback.textContent = 'Could not load tasks: ' + error.message;
+      }
+    }
+
+    document.getElementById('task-link-close').onclick = () => taskLinkDialog.close();
+    taskLinkDialog.addEventListener('close', () => (noteEditorEl.hidden ? btnAttach : noteEditorEl).focus());
+    taskLinkSearch.addEventListener('input', renderTaskPicker);
+    taskLinkDialog.addEventListener('keydown', (event) => {
+      const options = Array.from(taskLinkResults.querySelectorAll('button'));
+      const index = options.indexOf(event.target);
+      if (event.key === 'ArrowDown') options[index + 1]?.focus();
+      else if (event.key === 'ArrowUp' && index >= 0) (options[index - 1] || taskLinkSearch).focus();
+      else if (event.key === 'Enter' && event.target === taskLinkSearch) options[0]?.click();
+      else return;
+      event.preventDefault();
+    });
+
+    function renderTaskDraftLinks(draft) {
+      const container = document.getElementById('editor-task-links');
+      container.replaceChildren();
+      for (const id of draft.relatedTaskIds || []) {
+        const task = taskCache.get(id);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = (task?.title || 'Linked task') + ' ×';
+        remove.setAttribute('aria-label', 'Remove link to ' + (task?.title || 'task'));
+        remove.onclick = () => {
+          if (savingNote) return;
+          draft.relatedTaskIds = draft.relatedTaskIds.filter((item) => item !== id);
+          draft.dirty = true;
+          persistComposerDrafts();
+          loadUI();
+          noteEditorEl.focus();
+        };
+        container.append(remove);
+      }
+    }
+
+    function hideTagSuggestions() {
+      tagSuggestions.hidden = true;
+      noteEditorEl.setAttribute('aria-expanded', 'false');
+      tagSuggestions.replaceChildren();
+      tagTokenRange = null;
+    }
+
+    function tagNames(state) {
+      const names = new Set();
+      for (const note of state?.notes || []) {
+        for (const match of (note.content || '').matchAll(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'’-]+(?:\/[\p{L}\p{M}\p{N}_+&'’-]+)*)/gu)) names.add(match[2]);
+      }
+      return [...names].sort((a, b) => a.localeCompare(b));
+    }
+
+    function renderTagSuggestions() {
+      const caret = noteEditorEl.selectionStart;
+      const before = noteEditorEl.value.slice(0, caret);
+      const match = before.match(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'’-]*(?:\/[\p{L}\p{M}\p{N}_+&'’-]*)*)$/u);
+      if (!match || !drafts.has(draftKey) || noteEditorEl.hidden) return hideTagSuggestions();
+      const token = match[2];
+      const tags = tagNames(currentState()).filter((tag) => tag.toLowerCase().startsWith(token.toLowerCase()) && tag !== token);
+      if (!tags.length) return hideTagSuggestions();
+      tagCandidateList = tags.slice(0, 20);
+      tagActiveIndex = 0;
+      tagTokenRange = { start: caret - token.length, end: caret };
+      tagSuggestions.replaceChildren(...tagCandidateList.map((tag, index) => {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(index === tagActiveIndex));
+        option.textContent = tag;
+        option.onmousedown = (event) => event.preventDefault();
+        option.onclick = () => selectTagSuggestion(index);
+        return option;
+      }));
+      tagSuggestions.hidden = false;
+      noteEditorEl.setAttribute('aria-expanded', 'true');
+    }
+
+    function renderContextualSuggestion() {
+      const candidate = selectedTag;
+      const present = candidate && [...noteEditorEl.value.matchAll(/(?:^|\s)(#[\p{L}\p{M}\p{N}_+&'’-]+(?:\/[\p{L}\p{M}\p{N}_+&'’-]+)*)/gu)].some((match) => match[1] === candidate);
+      contextualSuggestions.hidden = !candidate || !!present || noteEditorEl.hidden || !drafts.has(draftKey);
+      if (!contextualSuggestions.hidden) suggestedTagButton.textContent = '+ ' + candidate;
+    }
+
+    suggestedTagButton.addEventListener('click', () => {
+      const tag = selectedTag;
+      if (!tag) return;
+      const prefix = noteEditorEl.value && !/\s$/.test(noteEditorEl.value) ? '\n' : '';
+      noteEditorEl.value += prefix + tag;
+      noteEditorEl.setSelectionRange(noteEditorEl.value.length, noteEditorEl.value.length);
+      rememberDraft();
+      updateComposer();
+      noteEditorEl.focus();
+    });
+
+    function selectTagSuggestion(index) {
+      if (!tagTokenRange || !tagCandidateList[index]) return;
+      const { start, end } = tagTokenRange;
+      const value = noteEditorEl.value;
+      const inserted = tagCandidateList[index];
+      noteEditorEl.value = value.slice(0, start) + inserted + (value[end] && !/\s/.test(value[end]) ? ' ' : '') + value.slice(end);
+      const caret = start + inserted.length + (value[end] && !/\s/.test(value[end]) ? 1 : 0);
+      noteEditorEl.setSelectionRange(caret, caret);
+      rememberDraft();
+      hideTagSuggestions();
+      updateComposer();
+    }
+
+    function handleComposerSlashCommand() {
+      const caret = noteEditorEl.selectionStart;
+      const before = noteEditorEl.value.slice(0, caret);
+      const match = before.match(/(^|\s)\/task\s*$/i);
+      if (!match) return false;
+      const start = caret - match[0].length;
+      const value = noteEditorEl.value;
+      noteEditorEl.value = value.slice(0, start) + value.slice(caret);
+      noteEditorEl.setSelectionRange(start, start);
+      rememberDraft();
+      updateComposer();
+      hideTagSuggestions();
+      void openTaskPicker();
+      return true;
+    }
+
     function draftMemoLinks(state, draft) {
       const container = document.getElementById('editor-links');
       const targets = memoTargets(state);
@@ -1152,6 +1402,7 @@
           if (savingNote) return;
           draft.relatedMemoNames = draft.relatedMemoNames.filter((item) => item !== name);
           draft.dirty = true;
+          persistComposerDrafts();
           loadUI();
           (noteEditorEl.hidden ? btnAttach : noteEditorEl).focus();
         };
@@ -1264,7 +1515,48 @@
         draft.text = noteEditorEl.value;
         draft.visibility = visibilityEl.value;
         draft.dirty = true;
+        persistComposerDrafts();
       }
+      renderContextualSuggestion();
+    }
+
+    function persistComposerDrafts() {
+      try {
+        const records = [...drafts.entries()].map(([key, draft]) => [key, {
+          ...draft,
+          attachments: (draft.attachments || []).map(({ base64Content, ...attachment }) => attachment),
+        }]);
+        window.parent.localStorage.setItem(persistedDraftsKey, JSON.stringify(records));
+      } catch { /* Retain the in-memory draft if host storage is unavailable. */ }
+    }
+
+    async function restoreComposerDrafts() {
+      try {
+        const records = JSON.parse(window.parent.localStorage.getItem(persistedDraftsKey) || '[]');
+        if (!Array.isArray(records)) return;
+        const knownNotes = new Map((currentState()?.notes || []).map((note) => [note.id, note]));
+        for (const [key, stored] of records) {
+          if (typeof key !== 'string' || !stored || !Array.isArray(stored.attachments)) continue;
+          const note = key === 'new' ? null : knownNotes.get(key);
+          if (key !== 'new' && !note) continue;
+          const attachments = [];
+          for (const attachment of stored.attachments) {
+            try {
+              const base64Content = await plugin?.loadDraftAttachment?.(attachment.id);
+              if (base64Content !== undefined) attachments.push({ ...attachment, base64Content });
+            } catch { /* Missing payloads do not discard draft text. */ }
+          }
+          drafts.set(key, {
+            ...stored,
+            attachments,
+            removed: Array.isArray(stored.removed) ? stored.removed : [],
+            relatedMemoNames: Array.isArray(stored.relatedMemoNames) ? stored.relatedMemoNames : [...(note?.relatedMemoNames || [])],
+            relatedTaskIds: Array.isArray(stored.relatedTaskIds) ? stored.relatedTaskIds : [...(note?.relatedTaskIds || [])],
+            originalUpdatedAt: stored.originalUpdatedAt || note?.updatedAt,
+            dirty: true,
+          });
+        }
+      } catch { /* A malformed cache must not prevent the composer from opening. */ }
     }
 
     function updateComposer() {
@@ -1278,6 +1570,29 @@
     noteEditorEl.addEventListener('input', () => {
       rememberDraft();
       updateComposer();
+      if (!handleComposerSlashCommand()) renderTagSuggestions();
+    });
+    noteEditorEl.addEventListener('blur', () => {
+      if (!tagSuggestions.contains(document.activeElement)) hideTagSuggestions();
+    });
+    noteEditorEl.addEventListener('keydown', (event) => {
+      if (!tagSuggestions.hidden && ['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key)) {
+        if (event.key === 'Enter' || event.key === 'Tab') {
+          event.preventDefault();
+          selectTagSuggestion(event.key === 'Tab' ? tagActiveIndex : tagActiveIndex);
+          return;
+        }
+        tagActiveIndex = (tagActiveIndex + (event.key === 'ArrowDown' ? 1 : -1) + tagCandidateList.length) % tagCandidateList.length;
+        Array.from(tagSuggestions.querySelectorAll('button')).forEach((button, index) => button.setAttribute('aria-selected', String(index === tagActiveIndex)));
+        event.preventDefault();
+      } else if (event.key === 'Escape' && !tagSuggestions.hidden) {
+        hideTagSuggestions();
+        event.preventDefault();
+      }
+    });
+    noteEditorEl.addEventListener('click', renderTagSuggestions);
+    noteEditorEl.addEventListener('keyup', (event) => {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) renderTagSuggestions();
     });
     
     const btnCancel = document.getElementById('btn-cancel');
@@ -1300,6 +1615,15 @@
       return plugin ? plugin.getState() : null;
     }
 
+    function ensureTaskCache() {
+      if (!plugin || taskCachePromise) return;
+      taskCachePromise = plugin.getTasksForLinking().then((tasks) => {
+        taskCache.clear();
+        tasks.forEach((task) => taskCache.set(task.id, task));
+        loadUI();
+      }).catch((error) => console.warn('Could not load linked task titles.', error));
+    }
+
     function selectedNote(state) {
       if (!state || !state.selectedNoteId || !state.notes) return null;
       return state.notes.find((note) => note.id === state.selectedNoteId) || null;
@@ -1314,6 +1638,7 @@
 
     function loadUI() {
       if (!plugin) return;
+      ensureTaskCache();
       const state = currentState();
       if (!state) return;
       lastStateRevision = state.stateRevision;
@@ -1443,20 +1768,46 @@
         (byDate ? 0 : Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))) ||
         new Date(b[dateField]).getTime() - new Date(a[dateField]).getTime());
 
-      const tags = new Set();
+      const tagCounts = new Map();
       for (const note of allNotes) {
         if ((note.state === 'ARCHIVED') !== showArchived) continue;
-        for (const match of (note.content || '').matchAll(/(^|\s)(#[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*)/gu)) {
-          tags.add(match[2]);
+        const noteTags = new Set([...((note.content || '').matchAll(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*)/gu))].map((match) => match[2]));
+        for (const tag of noteTags) {
+          const parts = tag.slice(1).split('/');
+          for (let index = 1; index <= parts.length; index++) {
+            const path = '#' + parts.slice(0, index).join('/');
+            if (!tagCounts.has(path)) tagCounts.set(path, new Set());
+            tagCounts.get(path).add(note.id);
+          }
         }
       }
-      tagListEl.innerHTML = [...tags].sort().map((tag) =>
-        '<button type="button" class="note-tag" data-tag="' + escapeHtml(tag) + '">' + escapeHtml(tag) + '</button>').join('');
+      tagListEl.replaceChildren();
+      tagListEl.parentElement.hidden = tagCounts.size === 0;
+      for (const tag of [...tagCounts.keys()].sort((a, b) => a.localeCompare(b))) {
+        const parts = tag.slice(1).split('/');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'tag-tree-item';
+        button.dataset.tag = tag;
+        button.setAttribute('aria-pressed', String(selectedTag === tag));
+        button.style.paddingInlineStart = (8 + (parts.length - 1) * 14) + 'px';
+        const label = document.createElement('span');
+        label.className = 'tag-tree-label';
+        label.innerHTML = '<span class="tag-parent"># ' + escapeHtml(parts.slice(0, -1).join(' / ')) + (parts.length > 1 ? ' / ' : '') + '</span>' + escapeHtml(parts.at(-1));
+        const count = document.createElement('span');
+        count.className = 'tag-tree-count';
+        count.textContent = String(tagCounts.get(tag).size);
+        button.append(label, count);
+        tagListEl.append(button);
+      }
 
       const filteredNotes = sortedNotes.filter((note) => {
         if ((note.state === 'ARCHIVED') !== showArchived) return false;
+        const activeView = savedFilters[activeSavedFilter];
+        try { if (activeView?.expression && !matchesViewExpression(note, activeView.expression)) return false; }
+        catch { return false; }
         if (selectedDate && localDateKey(new Date(note.createdAt)) !== selectedDate) return false;
-        if (selectedTag && !(note.content || '').match(/(^|\s)#[\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*/gu)?.some((tag) => tag.trim() === selectedTag)) return false;
+        if (selectedTag && !(note.content || '').match(/(^|\s)#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*/gu)?.some((tag) => tag.trim() === selectedTag || tag.trim().startsWith(selectedTag + '/'))) return false;
         if (notesFilterEl.value === 'pinned' && !note.pinned) return false;
         if (notesFilterEl.value === 'attachments' && !(note.attachments || []).length) return false;
         if (!searchTerm) return true;
@@ -1504,6 +1855,7 @@
           '</div>' +
           '<div class="timeline-content">' + plugin.renderMarkdown(note.content || '', note.id) + '</div>' +
           renderMemoLinks(note, linkTargets) +
+          renderTaskLinks(note) +
           (note.attachments && note.attachments.length
             ? '<div class="timeline-attachments">' + renderAttachmentList(note.attachments, false, note.id) + '</div>'
             : '') +
@@ -1518,11 +1870,13 @@
       const key = note?.id || 'new';
       const changed = key !== draftKey;
       draftKey = key;
+      if (changed) hideTagSuggestions();
       const previous = drafts.get(key);
       if (!previous || (note && !previous.dirty && previous.originalUpdatedAt !== note.updatedAt)) {
         drafts.set(key, {
           text: note?.content || '', visibility: note?.visibility || 'PRIVATE',
           attachments: [], removed: [], relatedMemoNames: [...(note?.relatedMemoNames || [])], originalUpdatedAt: note?.updatedAt, dirty: false,
+          relatedTaskIds: [...(note?.relatedTaskIds || [])],
         });
       }
       const draft = drafts.get(key);
@@ -1537,6 +1891,7 @@
       btnCancel.style.display = note ? 'inline-flex' : 'none';
       const attachments = (note?.attachments || []).filter((item) => !draft.removed.includes(item.id));
       draftMemoLinks(state, draft);
+      renderTaskDraftLinks(draft);
       editorAttachmentsEl.innerHTML = renderAttachmentList([...attachments, ...draft.attachments], true);
       draft.attachments.forEach((attachment) => {
         if (!/^image\/(png|jpeg|gif|webp)$/i.test(attachment.mimeType)) return;
@@ -1546,6 +1901,7 @@
         image.src = 'data:' + attachment.mimeType + ';base64,' + attachment.base64Content;
         editorAttachmentsEl.append(image);
       });
+      renderContextualSuggestion();
       updateComposer();
     }
 
@@ -1726,6 +2082,8 @@
       draft.attachments = draft.attachments.filter((attachment) => attachment.id !== attachmentId);
       if (!attachmentId.startsWith('draft_')) draft.removed.push(attachmentId);
       draft.dirty = true;
+      void plugin.deleteDraftAttachments?.([attachmentId]);
+      persistComposerDrafts();
       loadUI();
     };
 
@@ -1835,6 +2193,8 @@
         openMarkup();
       } else if (action === 'link') {
         openLinkPicker();
+      } else if (action === 'task') {
+        void openTaskPicker();
       } else if (action === 'preview') {
         setPreview(editorPreview.hidden);
         if (editorPreview.hidden) noteEditorEl.focus();
@@ -1863,10 +2223,13 @@
       visibilityEl.disabled = true;
       updateComposer();
       try {
-        await plugin.saveComposerNote(note?.id || null, text, draft.visibility, draft.attachments, draft.removed, draft.originalUpdatedAt, draft.relatedMemoNames);
+        await plugin.saveComposerNote(note?.id || null, text, draft.visibility, draft.attachments, draft.removed, draft.originalUpdatedAt, draft.relatedMemoNames, draft.relatedTaskIds);
         drafts.delete(savingKey);
+        persistComposerDrafts();
+        void plugin.deleteDraftAttachments?.(draft.attachments.map((attachment) => attachment.id));
         draftKey = null;
         noteEditorEl.value = '';
+        hideTagSuggestions();
         attachmentInputEl.value = '';
         setPreview(false);
         composer.classList.remove('focus-mode');
@@ -1889,7 +2252,10 @@
 
     btnCancel.addEventListener('click', () => {
       if (savingNote) return;
+      const discarded = drafts.get(draftKey);
       drafts.delete(draftKey);
+      persistComposerDrafts();
+      void plugin?.deleteDraftAttachments?.(discarded?.attachments.map((attachment) => attachment.id) || []);
       deselectNote();
       loadUI();
       noteEditorEl.focus();
@@ -1923,6 +2289,9 @@
         draft.attachments = draft.attachments.filter((item) => !replaceIds.includes(item.id)).concat(incoming);
         draft.removed = [...new Set([...draft.removed, ...replaceIds.filter((id) => !id.startsWith('draft_'))])];
         draft.dirty = true;
+        void plugin.deleteDraftAttachments?.(replaceIds.filter((id) => id.startsWith('draft_')));
+        for (const attachment of incoming) await plugin.storeDraftAttachment(attachment.id, attachment.base64Content);
+        persistComposerDrafts();
         feedback.textContent = '';
         return true;
       } catch (error) {
@@ -2022,7 +2391,7 @@
       loadUI();
     });
     function selectTag(event) {
-      const tag = event.target.closest('.note-tag');
+      const tag = event.target.closest('.tag-tree-item, .note-tag');
       if (!tag) return;
       selectedTag = tag.dataset.tag;
       loadUI();
@@ -2061,6 +2430,13 @@
     });
 
     notesListEl.addEventListener('click', selectTag);
+    function followTaskLink(event) {
+      const link = event.target.closest('[data-task-id]');
+      if (!link || !plugin) return;
+      if (memoReader.open) memoReader.close();
+      try { plugin.openTask(link.dataset.taskId); }
+      catch (error) { feedback.textContent = 'Could not open task: ' + error.message; }
+    }
     const memoReader = document.getElementById('memo-reader');
     const memoReaderBody = document.getElementById('memo-reader-body');
     const memoReaderClose = document.getElementById('memo-reader-close');
@@ -2075,6 +2451,7 @@
       document.getElementById('memo-reader-date').textContent = new Date(note.createdAt).toLocaleString();
       memoReaderBody.innerHTML = '<div class="timeline-content">' + plugin.renderMarkdown(note.content || '', note.id) +
         '</div>' + renderMemoLinks(note, memoTargets(state)) +
+        renderTaskLinks(note) +
         renderAttachmentList(note.attachments, false, note.id, false);
       memoReaderBody.querySelectorAll('input, .note-tag').forEach((element) => { element.disabled = true; });
       memoReader.scrollTop = 0;
@@ -2119,6 +2496,8 @@
     });
     notesListEl.addEventListener('click', followMemoLink);
     memoReaderBody.addEventListener('click', followMemoLink);
+    notesListEl.addEventListener('click', followTaskLink);
+    memoReaderBody.addEventListener('click', followTaskLink);
 
     async function openAttachment(event) {
       const button = event.target.closest('.open-attachment');
@@ -2179,54 +2558,147 @@
     notesListEl.addEventListener('click', openAttachment);
     memoReaderBody.addEventListener('click', openAttachment);
     tagListEl.addEventListener('click', selectTag);
-    const savedFilterEl = document.getElementById('saved-filters');
+    const savedViewsList = document.getElementById('saved-views-list');
     const removeFilter = document.getElementById('remove-filter');
     const storageKey = 'memos-sync.saved-filters';
-    let savedFilters = [];
-    try {
-      const stored = JSON.parse(window.parent.localStorage.getItem(storageKey) || '[]');
-      if (Array.isArray(stored)) savedFilters = stored;
-    } catch { /* Storage can be unavailable in some hosts. */ }
+    let savedFilters = Array.isArray(currentState()?.savedViews) ? currentState().savedViews : [];
+    if (!savedFilters.length) {
+      try {
+        const stored = JSON.parse(window.parent.localStorage.getItem(storageKey) || '[]');
+        if (Array.isArray(stored) && stored.length) {
+          savedFilters = stored.map((view) => ({ id: 'view_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), ...view }));
+          plugin?.setSavedViews(savedFilters);
+          window.parent.localStorage.removeItem(storageKey);
+        }
+      } catch { /* Legacy local storage migration may be unavailable in some hosts. */ }
+    }
 
+    let activeSavedFilter = -1;
+    function matchesViewExpression(note, source) {
+      if (!source?.trim()) return true;
+      const tokens = [];
+      const tokenizer = /\s*(?:(&&|\|\||==|!=|>=|<=|[><!().,])|("(?:\\.|[^"\\])*")|(\d+(?:\.\d+)?)|(true|false)\b|([A-Za-z_][\w]*))/gy;
+      let offset = 0;
+      while (offset < source.length) {
+        tokenizer.lastIndex = offset;
+        const match = tokenizer.exec(source);
+        if (!match) throw new Error('Unsupported expression near: ' + source.slice(offset, offset + 18));
+        tokens.push(match[1] || match[2] || match[3] || match[4] || match[5]);
+        offset = tokenizer.lastIndex;
+      }
+      let cursor = 0;
+      const peek = () => tokens[cursor];
+      const take = () => tokens[cursor++];
+      const unquote = (value) => JSON.parse(value);
+      const property = (name) => {
+        const tags = [...(note.content || '').matchAll(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*)/gu)].map((match) => match[2]);
+        const values = { content: note.content || '', visibility: note.visibility || 'PRIVATE', pinned: !!note.pinned, archived: note.state === 'ARCHIVED', hasAttachment: !!note.attachments?.length, tag: tags, createdAt: note.createdAt, updatedAt: note.updatedAt };
+        if (!(name in values)) throw new Error('Unknown field: ' + name);
+        return values[name];
+      };
+      const parseOr = () => {
+        const parsePrimary = () => {
+          if (peek() === '(') { take(); const value = parseOr(); if (take() !== ')') throw new Error('Expected closing parenthesis.'); return value; }
+          const item = take();
+          if (item === undefined) throw new Error('Unexpected end of expression.');
+          let value = item.startsWith('"') ? unquote(item) : item === 'true' ? true : item === 'false' ? false : /^\d/.test(item) ? Number(item) : property(item);
+          while (peek() === '.') {
+            take(); const method = take();
+            if (!['contains', 'startsWith', 'endsWith'].includes(method) || take() !== '(') throw new Error('Unsupported expression method.');
+            const argument = take();
+            if (!argument?.startsWith('"') || take() !== ')') throw new Error('Methods require a quoted string.');
+            const text = unquote(argument);
+            value = method === 'contains' ? (Array.isArray(value) ? value.some((entry) => entry === text || entry.startsWith(text + '/')) : String(value).includes(text)) : method === 'startsWith' ? String(value).startsWith(text) : String(value).endsWith(text);
+          }
+          return value;
+        };
+        const parseUnary = () => peek() === '!' ? (take(), !parseUnary()) : parsePrimary();
+        const parseCompare = () => {
+          const left = parseUnary(); const operator = peek();
+          if (!['==', '!=', '>', '<', '>=', '<='].includes(operator)) return left;
+          take(); const right = parseUnary();
+          if (operator === '==') return Array.isArray(left) ? left.some((entry) => entry === right || entry.startsWith(right + '/')) : left === right;
+          if (operator === '!=') return Array.isArray(left) ? !left.some((entry) => entry === right || entry.startsWith(right + '/')) : left !== right;
+          return operator === '>' ? left > right : operator === '<' ? left < right : operator === '>=' ? left >= right : left <= right;
+        };
+        const parseAnd = () => { let value = parseCompare(); while (peek() === '&&') { take(); const next = parseCompare(); value = Boolean(value && next); } return value; };
+        let value = parseAnd();
+        while (peek() === '||') { take(); const next = parseAnd(); value = Boolean(value || next); }
+        return value;
+      };
+      const result = parseOr();
+      if (cursor !== tokens.length) throw new Error('Unexpected token: ' + peek());
+      return Boolean(result);
+    }
+    function applySavedFilter(index) {
+      const filter = savedFilters[index];
+      if (!filter) return;
+      try { matchesViewExpression({ content: '', attachments: [] }, filter.expression); }
+      catch (error) { feedback.textContent = 'Invalid view expression: ' + error.message; return; }
+      activeSavedFilter = index;
+      document.getElementById(filter.archived ? 'btn-archived' : 'btn-timeline').click();
+      notesSearchEl.value = filter.search || '';
+      notesFilterEl.value = filter.kind || 'all';
+      selectedTag = filter.tag || null;
+      selectedDate = filter.date || null;
+      if (filter.sort) notesSortEl.value = filter.sort;
+      if (filter.display) notesViewEl.value = filter.display;
+      loadUI();
+      refreshSavedFilters();
+    }
     function refreshSavedFilters() {
-      savedFilterEl.replaceChildren(new Option('Choose a filter', ''));
-      savedFilters.forEach((filter, index) => savedFilterEl.add(new Option(filter.name, String(index))));
-      removeFilter.disabled = true;
+      savedViewsList.replaceChildren();
+      savedFilters.forEach((filter, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-text';
+        button.textContent = filter.name;
+        button.title = filter.name;
+        button.setAttribute('aria-pressed', String(index === activeSavedFilter));
+        button.onclick = () => applySavedFilter(index);
+        savedViewsList.append(button);
+      });
+      removeFilter.hidden = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
+      removeFilter.disabled = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
     }
     function persistFilters() {
-      try {
-        window.parent.localStorage.setItem(storageKey, JSON.stringify(savedFilters));
-      } catch {
-        feedback.textContent = 'Saved filters are available for this session only.';
-      }
+      plugin?.setSavedViews(savedFilters);
       refreshSavedFilters();
     }
     refreshSavedFilters();
 
+    const viewDialog = document.getElementById('view-dialog');
+    const viewNameInput = document.getElementById('view-name');
+    const viewExpressionInput = document.getElementById('view-expression');
     document.getElementById('save-filter').addEventListener('click', () => {
-      const name = prompt('Name this filter')?.trim();
-      if (!name) return;
-      if (savedFilters.some((filter) => filter.name === name)) {
-        feedback.textContent = 'A saved filter already uses that name.';
+      viewNameInput.value = '';
+      viewExpressionInput.value = '';
+      viewDialog.showModal();
+      viewNameInput.focus();
+    });
+    const closeViewDialog = () => viewDialog.close();
+    document.getElementById('view-dialog-close').addEventListener('click', closeViewDialog);
+    document.getElementById('view-dialog-cancel').addEventListener('click', closeViewDialog);
+    document.getElementById('view-dialog-save').addEventListener('click', () => {
+      const name = viewNameInput.value.trim();
+      const expression = viewExpressionInput.value.trim();
+      if (!name) { viewNameInput.focus(); return; }
+      if (savedFilters.some((filter) => filter.name.toLowerCase() === name.toLowerCase())) {
+        feedback.textContent = 'A saved view already uses that name.';
+        viewNameInput.focus();
         return;
       }
-      savedFilters.push({ name, search: notesSearchEl.value, tag: selectedTag, date: selectedDate, kind: notesFilterEl.value, archived: showArchived });
+      try { matchesViewExpression({ content: '', attachments: [] }, expression); }
+      catch (error) { feedback.textContent = 'View not saved: ' + error.message; viewExpressionInput.focus(); return; }
+      savedFilters.push({ id: 'view_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, search: notesSearchEl.value, tag: selectedTag, date: selectedDate, kind: notesFilterEl.value, archived: showArchived, sort: notesSortEl.value, display: notesViewEl.value, expression });
+      activeSavedFilter = savedFilters.length - 1;
       persistFilters();
-    });
-    savedFilterEl.addEventListener('change', () => {
-      const filter = savedFilters[savedFilterEl.value];
-      removeFilter.disabled = !filter;
-      if (!filter) return;
-      document.getElementById(filter.archived ? 'btn-archived' : 'btn-timeline').click();
-      notesSearchEl.value = filter.search;
-      notesFilterEl.value = filter.kind;
-      selectedTag = filter.tag;
-      selectedDate = filter.date;
-      loadUI();
+      closeViewDialog();
     });
     removeFilter.addEventListener('click', () => {
-      if (!savedFilters[savedFilterEl.value]) return;
-      savedFilters.splice(Number(savedFilterEl.value), 1);
+      if (!savedFilters[activeSavedFilter]) return;
+      savedFilters.splice(activeSavedFilter, 1);
+      activeSavedFilter = -1;
       persistFilters();
     });
 
@@ -2280,7 +2752,7 @@
     }
 
     window.addEventListener('keydown', (event) => {
-      if (settingsDialog.open || attachmentDialog.open || linkDialog.open || memoReader.open || markupDialog.open || event.defaultPrevented || event.isComposing) return;
+      if (settingsDialog.open || attachmentDialog.open || linkDialog.open || taskLinkDialog.open || memoReader.open || markupDialog.open || event.defaultPrevented || event.isComposing) return;
       const primaryModifier = isMac ? event.metaKey : event.ctrlKey;
       const menu = document.querySelector('.dropdown-menu.show');
       if (event.key === 'Escape') {
@@ -2333,7 +2805,7 @@
       event.preventDefault();
     });
 
-    setTimeout(loadUI, 50);
+    void restoreComposerDrafts().finally(() => loadUI());
   </script>
 </body>
 </html>
