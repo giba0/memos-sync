@@ -2109,6 +2109,7 @@
     };
 
     document.getElementById('btn-settings').addEventListener('click', () => {
+      void loadRemoteMemoViews(true);
       loadUI();
       settingsDialog.showModal();
       urlInput.focus();
@@ -2119,6 +2120,7 @@
         selectedDate = null;
         document.getElementById('btn-timeline').setAttribute('aria-pressed', String(!showArchived));
         document.getElementById('btn-archived').setAttribute('aria-pressed', String(showArchived));
+        void loadRemoteMemoViews(true);
         const activeRemoteView = remoteMemoViews.find((view) => view.name === activeRemoteViewName);
         if (activeRemoteView) void applyRemoteMemoView(activeRemoteView);
         else loadUI();
