@@ -8,6 +8,7 @@ import type {
   MemoAttachment,
   SetMemoAttachmentsRequest,
   LinkMetadata,
+  MemoView,
 } from '../types/memos';
 
 export class MemosApiError extends Error {
@@ -138,6 +139,7 @@ export class MemosClient {
     pageToken?: string;
     updatedAfterUnixSeconds?: number;
     state?: 'NORMAL' | 'ARCHIVED';
+    filter?: string;
   }): Promise<ListMemosResponse> {
     const params = new URLSearchParams();
     if (options?.pageSize) params.set('pageSize', String(options.pageSize));
@@ -145,6 +147,7 @@ export class MemosClient {
     if (options?.state) params.set('state', options.state);
 
     const filters: string[] = [];
+    if (options?.filter) filters.push(`(${options.filter})`);
     if (options?.updatedAfterUnixSeconds) {
       filters.push(`updated_ts >= ${options.updatedAfterUnixSeconds}`);
     }
@@ -161,12 +164,12 @@ export class MemosClient {
     return this.parseJson<ListMemosResponse>(res);
   }
 
-  async listAllMemos(state?: 'NORMAL' | 'ARCHIVED'): Promise<Memo[]> {
+  async listAllMemos(state?: 'NORMAL' | 'ARCHIVED', filter?: string): Promise<Memo[]> {
     const memos: Memo[] = [];
     const seenTokens = new Set<string>();
     let pageToken: string | undefined;
     do {
-      const page = await this.listMemos({ pageSize: 1000, pageToken, state });
+      const page = await this.listMemos({ pageSize: 1000, pageToken, state, filter });
       if (!Array.isArray(page.memos)) {
         throw new Error('Invalid Memos API response: expected a memos array.');
       }
@@ -178,6 +181,27 @@ export class MemosClient {
       if (pageToken) seenTokens.add(pageToken);
     } while (pageToken);
     return memos;
+  }
+
+  async listMemoViews(parent: string): Promise<MemoView[]> {
+    if (!/^users\/[^/]+$/.test(parent)) throw new Error('Invalid Memos user resource name.');
+    const res = await this.request(`/${parent}/views`, { headers: this.headers() });
+    if ([404, 405, 410].includes(res.status)) return this.listLegacyMemoViews(parent);
+    await this.ensureOk(res);
+    const data = await this.parseJson<{ memoViews?: MemoView[]; memo_views?: MemoView[] }>(res);
+    const views = data.memoViews ?? data.memo_views;
+    if (!Array.isArray(views)) throw new Error('Invalid Memos API response: expected a memoViews array.');
+    return views.filter((view) => typeof view?.name === 'string' && typeof view.title === 'string' && typeof view.filter === 'string');
+  }
+
+  private async listLegacyMemoViews(parent: string): Promise<MemoView[]> {
+    const res = await this.request(`/${parent}/settings/MEMO_VIEWS`, { headers: this.headers() });
+    if ([404, 405, 410].includes(res.status)) return [];
+    await this.ensureOk(res);
+    const data = await this.parseJson<{ memoViewsSetting?: { memoViews?: Array<{ id?: string; title?: string; filter?: string }> }; memo_views_setting?: { memo_views?: Array<{ id?: string; title?: string; filter?: string }> } }>(res);
+    const views = data.memoViewsSetting?.memoViews ?? data.memo_views_setting?.memo_views ?? [];
+    return views.filter((view) => typeof view.title === 'string' && typeof view.filter === 'string')
+      .map((view) => ({ name: `${parent}/views/${view.id || encodeURIComponent(view.title!)}`, title: view.title!, filter: view.filter! }));
   }
 
   async getMemo(memoId: string): Promise<Memo> {

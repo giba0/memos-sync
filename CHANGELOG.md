@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-28
+
+### Fixed
+
+- Show nested tag counts for the notes in the current collection and keep the same behavior in Archived.
+- Show tag suggestions only after text has been entered in the composer.
+- Load saved Views from Memos and apply their server-side CEL filters.
+- Show task project, tags, parent task, due date, and completion state in `/task` results.
+- Remove web-only URLs and visible HTML markers from task backlinks; open linked notes from the Super Productivity task menu.
+
 ## [0.6.0] - 2026-11-28
 
 ### Added

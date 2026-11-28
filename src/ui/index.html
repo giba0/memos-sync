@@ -436,11 +436,11 @@
     .filters { display: grid; gap: 8px; margin: 12px 0; }
     .filters select { width: 100%; }
     .tag-list { display: grid; gap: 2px; }
-    .tag-tree-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; }
+    .tag-tree-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; }
     .tag-tree-item:hover, .tag-tree-item[aria-pressed="true"] { background: var(--card-bg-hover); }
-    .tag-tree-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag-tree-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag-tree-label .tag-parent { color: var(--text-muted); }
-    .tag-tree-count { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .tag-tree-count { display: inline-flex !important; flex: 0 0 auto; margin-inline-start: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; visibility: visible; opacity: 1; }
     .views-section { margin: 16px 0; }
     .views-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: 600; }
     .views-heading button { padding: 2px 7px; }
@@ -624,7 +624,8 @@
     .contextual-suggestions { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--text-muted); font-size: 13px; }
     .contextual-suggestions[hidden] { display: none; }
     .contextual-suggestions button { border: 0; border-radius: 8px; padding: 5px 9px; background: var(--card-bg-hover); color: var(--fg); }
-    .task-link-result { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+    .task-link-result { display: flex; flex-direction: column; align-items: flex-start; text-align: left; overflow: hidden; }
+    .task-link-result strong, .task-link-result small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .task-link-result small { color: var(--text-muted); }
     #markup-dialog { width: min(1440px, calc(100% - 24px)); height: calc(100% - 24px); max-width: none; padding: 0; overflow: hidden; }
     #markup-frame { display: block; width: 100%; height: 100%; border: 0; }
@@ -1221,7 +1222,8 @@
       if (!draft) return;
       const query = taskLinkSearch.value.trim().toLowerCase();
       taskLinkResults.replaceChildren();
-      const filtered = taskCandidates.filter((task) => !draft.relatedTaskIds.includes(task.id) && task.title.toLowerCase().includes(query));
+      const filtered = taskCandidates.filter((task) => !draft.relatedTaskIds.includes(task.id) &&
+        [task.title, task.project, ...(task.tags || []), task.parentTitle].some((value) => (value || '').toLowerCase().includes(query)));
       for (const task of filtered.slice(0, 100)) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -1229,7 +1231,14 @@
         const title = document.createElement('strong');
         title.textContent = task.title;
         const detail = document.createElement('small');
-        detail.textContent = task.isDone ? 'Completed task' : 'Task';
+        const metadata = [
+          task.isDone ? 'Completed task' : 'Task',
+          task.project,
+          task.parentTitle ? `Subtask of ${task.parentTitle}` : '',
+          ...(task.tags || []).map((tag) => '#' + tag),
+          task.dueDay ? 'Due ' + task.dueDay : '',
+        ].filter(Boolean);
+        detail.textContent = metadata.join(' · ');
         button.append(title, detail);
         button.onclick = () => {
           if (drafts.get(draftKey) !== draft) return;
@@ -1345,7 +1354,7 @@
     function renderContextualSuggestion() {
       const candidate = selectedTag;
       const present = candidate && [...noteEditorEl.value.matchAll(/(?:^|\s)(#[\p{L}\p{M}\p{N}_+&'’-]+(?:\/[\p{L}\p{M}\p{N}_+&'’-]+)*)/gu)].some((match) => match[1] === candidate);
-      contextualSuggestions.hidden = !candidate || !!present || noteEditorEl.hidden || !drafts.has(draftKey);
+      contextualSuggestions.hidden = !candidate || !!present || !noteEditorEl.value.trim() || noteEditorEl.hidden || !drafts.has(draftKey);
       if (!contextualSuggestions.hidden) suggestedTagButton.textContent = '+ ' + candidate;
     }
 
@@ -1768,9 +1777,22 @@
         (byDate ? 0 : Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))) ||
         new Date(b[dateField]).getTime() - new Date(a[dateField]).getTime());
 
+      const filteredNotes = sortedNotes.filter((note) => {
+        if ((note.state === 'ARCHIVED') !== showArchived) return false;
+        if (activeRemoteViewNoteIds && !activeRemoteViewNoteIds.has(note.id)) return false;
+        const activeView = savedFilters[activeSavedFilter];
+        try { if (activeView?.expression && !matchesViewExpression(note, activeView.expression)) return false; }
+        catch { return false; }
+        if (selectedDate && localDateKey(new Date(note.createdAt)) !== selectedDate) return false;
+        if (selectedTag && !(note.content || '').match(/(^|\s)#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*/gu)?.some((tag) => tag.trim() === selectedTag || tag.trim().startsWith(selectedTag + '/'))) return false;
+        if (notesFilterEl.value === 'pinned' && !note.pinned) return false;
+        if (notesFilterEl.value === 'attachments' && !(note.attachments || []).length) return false;
+        if (!searchTerm) return true;
+        return (note.content || '').toLowerCase().includes(searchTerm);
+      });
+
       const tagCounts = new Map();
-      for (const note of allNotes) {
-        if ((note.state === 'ARCHIVED') !== showArchived) continue;
+      for (const note of filteredNotes) {
         const noteTags = new Set([...((note.content || '').matchAll(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*)/gu))].map((match) => match[2]));
         for (const tag of noteTags) {
           const parts = tag.slice(1).split('/');
@@ -1800,19 +1822,6 @@
         button.append(label, count);
         tagListEl.append(button);
       }
-
-      const filteredNotes = sortedNotes.filter((note) => {
-        if ((note.state === 'ARCHIVED') !== showArchived) return false;
-        const activeView = savedFilters[activeSavedFilter];
-        try { if (activeView?.expression && !matchesViewExpression(note, activeView.expression)) return false; }
-        catch { return false; }
-        if (selectedDate && localDateKey(new Date(note.createdAt)) !== selectedDate) return false;
-        if (selectedTag && !(note.content || '').match(/(^|\s)#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*/gu)?.some((tag) => tag.trim() === selectedTag || tag.trim().startsWith(selectedTag + '/'))) return false;
-        if (notesFilterEl.value === 'pinned' && !note.pinned) return false;
-        if (notesFilterEl.value === 'attachments' && !(note.attachments || []).length) return false;
-        if (!searchTerm) return true;
-        return (note.content || '').toLowerCase().includes(searchTerm);
-      });
 
       if (filteredNotes.length === 0) {
         notesListEl.innerHTML = '<div class="empty-timeline">' + (selectedDate || searchTerm || selectedTag || notesFilterEl.value !== 'all' ? 'No notes match this filter.' : showArchived ? 'No archived notes.' : 'No notes yet. Type above to create one.') + '</div>';
@@ -2110,7 +2119,9 @@
         selectedDate = null;
         document.getElementById('btn-timeline').setAttribute('aria-pressed', String(!showArchived));
         document.getElementById('btn-archived').setAttribute('aria-pressed', String(showArchived));
-        loadUI();
+        const activeRemoteView = remoteMemoViews.find((view) => view.name === activeRemoteViewName);
+        if (activeRemoteView) void applyRemoteMemoView(activeRemoteView);
+        else loadUI();
       });
     }
     document.getElementById('btn-close-settings').addEventListener('click', () => settingsDialog.close());
@@ -2143,6 +2154,7 @@
     document.getElementById('btn-save').addEventListener('click', () => {
       if (!plugin) return;
       plugin.updateConfig(readConfigFromForm());
+      void loadRemoteMemoViews(true);
       statusEl.className = 'status-msg success';
       statusEl.textContent = 'Configuration saved.';
       setTimeout(() => { statusEl.className = 'status-msg'; }, 3000);
@@ -2562,6 +2574,10 @@
     const removeFilter = document.getElementById('remove-filter');
     const storageKey = 'memos-sync.saved-filters';
     let savedFilters = Array.isArray(currentState()?.savedViews) ? currentState().savedViews : [];
+    let remoteMemoViews = [];
+    let activeRemoteViewName = null;
+    let activeRemoteViewNoteIds = null;
+    let remoteViewsLoadPromise = null;
     if (!savedFilters.length) {
       try {
         const stored = JSON.parse(window.parent.localStorage.getItem(storageKey) || '[]');
@@ -2636,6 +2652,8 @@
       try { matchesViewExpression({ content: '', attachments: [] }, filter.expression); }
       catch (error) { feedback.textContent = 'Invalid view expression: ' + error.message; return; }
       activeSavedFilter = index;
+      activeRemoteViewName = null;
+      activeRemoteViewNoteIds = null;
       document.getElementById(filter.archived ? 'btn-archived' : 'btn-timeline').click();
       notesSearchEl.value = filter.search || '';
       notesFilterEl.value = filter.kind || 'all';
@@ -2645,6 +2663,48 @@
       if (filter.display) notesViewEl.value = filter.display;
       loadUI();
       refreshSavedFilters();
+    }
+    async function loadRemoteMemoViews(force = false) {
+      if (!plugin?.getMemosViews || !currentState()?.config?.memosBaseUrl || !currentState()?.config?.memosApiToken) {
+        remoteMemoViews = [];
+        refreshSavedFilters();
+        return;
+      }
+      if (remoteViewsLoadPromise && !force) return remoteViewsLoadPromise;
+      remoteViewsLoadPromise = plugin.getMemosViews().then((views) => {
+        remoteMemoViews = Array.isArray(views) ? views : [];
+        refreshSavedFilters();
+      }).catch((error) => {
+        console.warn('Could not load Memos saved views.', error);
+        remoteMemoViews = [];
+        refreshSavedFilters();
+      }).finally(() => { remoteViewsLoadPromise = null; });
+      return remoteViewsLoadPromise;
+    }
+    async function applyRemoteMemoView(view) {
+      if (!plugin?.getMemosViewMemoNames) return;
+      const button = [...savedViewsList.querySelectorAll('button')].find((item) => item.dataset.remoteView === view.name);
+      if (button) button.disabled = true;
+      try {
+        const memoNames = await plugin.getMemosViewMemoNames(view.filter, showArchived);
+        const remoteIds = new Set(memoNames.map((name) => name.split('/').at(-1)));
+        const state = currentState();
+        activeRemoteViewNoteIds = new Set(state.mappingStore.mappings
+          .filter((mapping) => remoteIds.has(mapping.memoId) && mapping.state !== 'remote-missing')
+          .map((mapping) => mapping.localNoteId));
+        activeRemoteViewName = view.name;
+        activeSavedFilter = -1;
+        notesSearchEl.value = '';
+        notesFilterEl.value = 'all';
+        selectedTag = null;
+        selectedDate = null;
+        loadUI();
+        refreshSavedFilters();
+      } catch (error) {
+        feedback.textContent = 'Could not open Memos view: ' + (error instanceof Error ? error.message : String(error));
+      } finally {
+        if (button) button.disabled = false;
+      }
     }
     function refreshSavedFilters() {
       savedViewsList.replaceChildren();
@@ -2658,6 +2718,17 @@
         button.onclick = () => applySavedFilter(index);
         savedViewsList.append(button);
       });
+      remoteMemoViews.forEach((view) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn-text';
+        button.textContent = view.title;
+        button.title = view.title + ' · Memos';
+        button.dataset.remoteView = view.name;
+        button.setAttribute('aria-pressed', String(view.name === activeRemoteViewName));
+        button.onclick = () => void applyRemoteMemoView(view);
+        savedViewsList.append(button);
+      });
       removeFilter.hidden = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
       removeFilter.disabled = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
     }
@@ -2666,6 +2737,7 @@
       refreshSavedFilters();
     }
     refreshSavedFilters();
+    void loadRemoteMemoViews();
 
     const viewDialog = document.getElementById('view-dialog');
     const viewNameInput = document.getElementById('view-name');
@@ -2692,6 +2764,8 @@
       catch (error) { feedback.textContent = 'View not saved: ' + error.message; viewExpressionInput.focus(); return; }
       savedFilters.push({ id: 'view_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, search: notesSearchEl.value, tag: selectedTag, date: selectedDate, kind: notesFilterEl.value, archived: showArchived, sort: notesSortEl.value, display: notesViewEl.value, expression });
       activeSavedFilter = savedFilters.length - 1;
+      activeRemoteViewName = null;
+      activeRemoteViewNoteIds = null;
       persistFilters();
       closeViewDialog();
     });

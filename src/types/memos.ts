@@ -64,6 +64,18 @@ export interface ListMemosResponse {
   nextPageToken?: string;
 }
 
+export interface MemoView {
+  name: string;
+  title: string;
+  filter: string;
+  icon?: { value?: string };
+}
+
+export interface ListMemoViewsResponse {
+  memoViews?: MemoView[];
+  memo_views?: MemoView[];
+}
+
 export interface ConnectionTestResult {
   ok: boolean;
   status: number;
