@@ -59,6 +59,30 @@ describe('MemosClient API routes', () => {
     assert.equal(new URL(calls[2].url).searchParams.get('filter'), '(tag in ["read-it-later"])');
   });
 
+  it('updates and deletes Memos Web views through the user view API', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.includes('/memos?pageSize=1')) return json({ memos: [] });
+      if (init?.method === 'PATCH') return json({ name: 'users/gilberto/views/work', title: 'Work', filter: 'pinned == true' });
+      if (init?.method === 'DELETE') return new Response(null, { status: 200 });
+      return json({});
+    });
+
+    const client = new MemosClient(baseUrl, 'test-token');
+    const updated = await client.updateMemoView('users/gilberto/views/work', { title: 'Work', filter: 'pinned == true' });
+    await client.deleteMemoView('users/gilberto/views/work');
+
+    assert.equal(updated.title, 'Work');
+    assert.equal(new URL(calls[1].url).pathname, '/api/users/gilberto/views/work');
+    assert.equal(new URL(calls[1].url).searchParams.get('updateMask'), 'title,filter');
+    assert.equal(JSON.parse(String(calls[1].init?.body)).filter, 'pinned == true');
+    assert.equal(calls[2].init?.method, 'DELETE');
+    assert.equal(new URL(calls[2].url).pathname, '/api/users/gilberto/views/work');
+    await assert.rejects(client.deleteMemoView('users/gilberto/views/work/extra'), /Invalid Memos view/);
+  });
+
   it('downloads attachments using authorization headers without redirects or tokens in URLs', async () => {
     let request: { url: string; init?: RequestInit } | undefined;
     mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {

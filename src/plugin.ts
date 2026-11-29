@@ -45,6 +45,7 @@ interface PluginState {
   syncLog: SyncLogEntry[];
   deletedRemoteMemoIds: string[];
   savedViews: Array<{ id: string; name: string; search?: string; tag?: string | null; date?: string | null; kind?: string; archived?: boolean; sort?: string; display?: string; expression?: string }>;
+  tagsAsTree: boolean;
 }
 
 const DEFAULT_CONFIG: PluginConfig = {
@@ -70,6 +71,7 @@ let state: PluginState = {
   syncLog: [],
   deletedRemoteMemoIds: [],
   savedViews: [],
+  tagsAsTree: true,
 };
 
 let autoSyncTimer: ReturnType<typeof setInterval> | null = null;
@@ -86,35 +88,49 @@ let saveSyncTimer: ReturnType<typeof setTimeout> | null = null;
 const TASK_MEMO_LINKS_START = '<!-- memos-sync-links:start -->';
 const TASK_MEMO_LINKS_END = '<!-- memos-sync-links:end -->';
 
-function escapeMarkdownLabel(value: string): string {
-  return value.replace(/[\\[\]]/g, '\\$&').replace(/\r?\n/g, ' ');
+function memoUrl(memoId: string): string {
+  try {
+    if (!state.config.memosBaseUrl) return '';
+    const base = new URL(state.config.memosBaseUrl);
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password) return '';
+    base.pathname = `${base.pathname.replace(/\/+$/, '')}/memos/${encodeURIComponent(memoId)}`;
+    base.search = '';
+    base.hash = '';
+    return base.href;
+  } catch {
+    return '';
+  }
 }
 
-function taskMemoLinkBlock(links: Array<{ title: string }>): string {
+function taskMemoLinkBlock(links: Array<{ title: string; url: string }>): string {
   if (!links.length) return '';
-  return `**Linked Memos Sync notes:** ${links.map(({ title }) => escapeMarkdownLabel(title)).join(' · ')}`;
+  // Super Productivity's task-note panel does not consistently render Markdown
+  // links. Keep the URL itself in the note so SP can linkify it and users can
+  // still open private memos without exposing their contents.
+  return `Linked memos: ${links.map(({ title, url }) => `${title} — ${url}`).join(' · ')}`;
 }
-
 function replaceTaskMemoLinkBlock(notes: string, block: string): string {
   const managedBlock = new RegExp(`${TASK_MEMO_LINKS_START}[\\s\\S]*?${TASK_MEMO_LINKS_END}`);
   const cleaned = notes.replace(managedBlock, '').split(/\r?\n/)
-    .filter((line) => !line.startsWith('**Linked Memos Sync notes:** '))
+    .filter((line) => !line.startsWith('**Linked Memos Sync notes:** ') && !line.startsWith('Linked memos: '))
     .join('\n').replace(/\n{3,}/g, '\n\n').trimEnd();
   if (!block) return cleaned;
   return cleaned + (cleaned ? '\n\n' : '') + block;
 }
 
 async function syncTaskMemoBacklinks(): Promise<void> {
-  if (!PluginAPI.getTasks || !PluginAPI.getArchivedTasks || !PluginAPI.updateTask) return;
+  if (!state.config.memosBaseUrl || !PluginAPI.getTasks || !PluginAPI.getArchivedTasks || !PluginAPI.updateTask) return;
   const notesById = new Map(state.notes.map((note) => [note.id, note]));
-  const linksByTask = new Map<string, Array<{ title: string }>>();
+  const linksByTask = new Map<string, Array<{ title: string; url: string }>>();
   for (const [localNoteId, note] of notesById) {
     const mapping = state.mappingStore.mappings.find((entry) => entry.localNoteId === localNoteId && entry.state !== 'remote-missing');
     if (!mapping || !note.relatedTaskIds?.length) continue;
     const title = note.visibility === 'PUBLIC' || note.visibility === 'PROTECTED'
       ? deriveNoteTitle(note.content) || 'Untitled memo'
       : 'Private memo';
-    const link = { title };
+    const url = memoUrl(mapping.memoId);
+    if (!url) continue;
+    const link = { title, url };
     for (const taskId of note.relatedTaskIds) {
       const links = linksByTask.get(taskId) ?? [];
       links.push(link);
@@ -134,7 +150,7 @@ async function syncTaskMemoBacklinks(): Promise<void> {
   for (const [taskId, task] of tasks) {
     const currentNotes = task.notes ?? '';
     if (!linksByTask.has(taskId) && !currentNotes.includes(TASK_MEMO_LINKS_START) &&
-      !currentNotes.includes('**Linked Memos Sync notes:** ')) continue;
+      !currentNotes.includes('**Linked Memos Sync notes:** ') && !currentNotes.includes('Linked memos: ')) continue;
     const nextNotes = replaceTaskMemoLinkBlock(currentNotes, taskMemoLinkBlock(linksByTask.get(taskId) ?? []));
     if (nextNotes !== currentNotes) {
       try {
@@ -277,6 +293,7 @@ async function loadState(): Promise<void> {
       savedViews: Array.isArray(parsed.savedViews)
         ? parsed.savedViews.map((view) => ({ ...view, id: view.id || createId('view') }))
         : [],
+      tagsAsTree: parsed.tagsAsTree !== false,
     };
   } catch {
     stateReadError = new Error('Could not read the saved Memos Sync data. The existing data has been left intact.');
@@ -1205,6 +1222,16 @@ const composerDrafts = new Map<string, {
     if (!client) return [];
     return client.listMemoViews(await client.getCurrentUserName());
   },
+  updateMemosView: async (view: Pick<MemoView, 'name' | 'title' | 'filter'>): Promise<MemoView> => {
+    const client = createClient();
+    if (!client) throw new Error('Configure the Memos server before editing views.');
+    return client.updateMemoView(view.name, { title: view.title, filter: view.filter });
+  },
+  deleteMemosView: async (name: string): Promise<void> => {
+    const client = createClient();
+    if (!client) throw new Error('Configure the Memos server before deleting views.');
+    await client.deleteMemoView(name);
+  },
   getMemosViewMemoNames: async (filter: string, archived = false): Promise<string[]> => {
     const client = createClient();
     if (!client) throw new Error('Configure the Memos server before loading saved views.');
@@ -1217,6 +1244,10 @@ const composerDrafts = new Map<string, {
   },
   setSavedViews: (views: PluginState['savedViews']) => {
     state.savedViews = views.map((view) => ({ ...view }));
+    void saveState().catch(() => {});
+  },
+  setTagsAsTree: (enabled: boolean) => {
+    state.tagsAsTree = enabled;
     void saveState().catch(() => {});
   },
   updateConfig: (config: PluginConfig) => {

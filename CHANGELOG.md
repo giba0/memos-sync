@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-28
+
+### Fixed
+
+- Keep tag counts visible and scoped to the active Notes or Archived collection, independent of search and Views.
+- Add the Memos Web-style tree toggle for nested tags and preserve its setting.
+- Restore the baseline filters when switching or clearing a selected tag or View.
+- Add edit and delete actions for Views, including Memos Web views.
+- Preserve a clickable Memos URL in task backlinks and keep private memo links available.
+
 ## [0.6.1] - 2026-11-28
 
 ### Fixed
