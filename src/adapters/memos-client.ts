@@ -201,7 +201,32 @@ export class MemosClient {
     const data = await this.parseJson<{ memoViewsSetting?: { memoViews?: Array<{ id?: string; title?: string; filter?: string }> }; memo_views_setting?: { memo_views?: Array<{ id?: string; title?: string; filter?: string }> } }>(res);
     const views = data.memoViewsSetting?.memoViews ?? data.memo_views_setting?.memo_views ?? [];
     return views.filter((view) => typeof view.title === 'string' && typeof view.filter === 'string')
-      .map((view) => ({ name: `${parent}/views/${view.id || encodeURIComponent(view.title!)}`, title: view.title!, filter: view.filter! }));
+      .map((view) => ({ name: `${parent}/views/${view.id || encodeURIComponent(view.title!)}`, title: view.title!, filter: view.filter!, legacy: true }));
+  }
+
+  async updateMemoView(name: string, update: Pick<MemoView, 'title' | 'filter'>): Promise<MemoView> {
+    const path = this.memoViewPath(name);
+    const params = new URLSearchParams({ updateMask: 'title,filter' });
+    const res = await this.request(`${path}?${params.toString()}`, {
+      method: 'PATCH',
+      headers: this.headers(),
+      body: JSON.stringify({ name, title: update.title, filter: update.filter }),
+    });
+    await this.ensureOk(res);
+    return this.parseJson<MemoView>(res);
+  }
+
+  async deleteMemoView(name: string): Promise<void> {
+    const res = await this.request(this.memoViewPath(name), { method: 'DELETE', headers: this.headers() });
+    await this.ensureOk(res);
+  }
+
+  private memoViewPath(name: string): string {
+    const parts = name.split('/');
+    if (parts.length !== 4 || parts[0] !== 'users' || !parts[1] || parts[2] !== 'views' || !parts[3]) {
+      throw new Error('Invalid Memos view resource name.');
+    }
+    return `/${parts.map((part) => encodeURIComponent(part)).join('/')}`;
   }
 
   async getMemo(memoId: string): Promise<Memo> {

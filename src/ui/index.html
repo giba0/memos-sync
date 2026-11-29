@@ -436,17 +436,29 @@
     .filters { display: grid; gap: 8px; margin: 12px 0; }
     .filters select { width: 100%; }
     .tag-list { display: grid; gap: 2px; }
-    .tag-tree-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; }
+    .tag-tree-item { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; }
     .tag-tree-item:hover, .tag-tree-item[aria-pressed="true"] { background: var(--card-bg-hover); }
     .tag-tree-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tag-tree-label .tag-parent { color: var(--text-muted); }
-    .tag-tree-count { display: inline-flex !important; flex: 0 0 auto; margin-inline-start: auto; color: var(--text-muted); font-variant-numeric: tabular-nums; visibility: visible; opacity: 1; }
+    .tag-tree-count { display: inline-flex !important; flex: 0 0 auto; align-items: center; justify-content: center; min-width: 22px; margin-inline-start: auto; padding: 1px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--ms-card-bg); color: var(--fg); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; visibility: visible; opacity: 1; }
+    .tag-menu-wrap { position: relative; }
+    .tag-menu-wrap .dropdown-menu { top: calc(100% + 6px); right: 0; min-width: 190px; }
+    .tag-menu-caption { padding: 6px 10px 4px; color: var(--text-muted); font-size: 12px; }
+    .tag-tree-toggle { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 36px; }
+    .tag-tree-toggle .menu-check { color: var(--accent); }
     .views-section { margin: 16px 0; }
     .views-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: 600; }
     .views-heading button { padding: 2px 7px; }
     .saved-views { display: grid; gap: 2px; }
-    .saved-views button { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .saved-views button[aria-pressed="true"] { background: var(--card-bg-hover); color: var(--accent); }
+    .saved-view-row { position: relative; display: flex; align-items: center; gap: 2px; min-width: 0; border-radius: 6px; }
+    .saved-view-row:hover, .saved-view-row:focus-within { background: var(--card-bg-hover); }
+    .saved-views .saved-view-open { flex: 1 1 auto; min-width: 0; width: auto !important; padding: 7px 9px; border: 0; background: transparent; color: var(--fg); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-view-open[aria-pressed="true"] { color: var(--accent); }
+    .saved-views .saved-view-more { flex: 0 0 auto; width: 30px !important; height: 30px; padding: 0; border: 0; background: transparent; color: var(--text-muted); opacity: 0; }
+    .saved-view-row:hover .saved-view-more, .saved-view-row:focus-within .saved-view-more, .saved-view-more[aria-expanded="true"] { opacity: 1; }
+    .saved-view-row .dropdown-menu { top: calc(100% - 2px); right: 4px; min-width: 144px; }
+    .saved-view-row .menu-item { display: block; min-height: 34px; }
+    .saved-view-row .danger-text { color: var(--error); }
     .date-heading { color: var(--text-muted); font-size: 13px; margin: 16px 0 4px; }
 
     .timeline-attachments {
@@ -504,7 +516,7 @@
       .main-content { padding: 24px; }
     }
     [hidden] { display: none !important; }
-    .sidebar { gap: 12px; padding: 16px; width: 240px; min-width: 240px; }
+    .sidebar { gap: 12px; padding: 16px; width: 300px; min-width: 300px; }
     .sidebar .nav-buttons { flex-direction: row; flex-wrap: wrap; margin: 0; gap: 4px; }
     .sidebar .nav-buttons button { font-size: 12px; padding: 6px 8px; }
     .sidebar .search-box, .sidebar .calendar { margin: 0; }
@@ -688,7 +700,7 @@
         <button id="remove-filter" class="btn-text" type="button" disabled hidden>Remove selected view</button>
       </section>
       <section class="tag-section" aria-label="Tags">
-        <div class="views-heading"><span>Tags</span></div>
+        <div class="views-heading"><span>Tags</span><div class="tag-menu-wrap"><button id="tag-menu-toggle" class="btn-icon" type="button" aria-label="Tag options" aria-haspopup="menu" aria-expanded="false">•••</button><div id="tag-menu" class="dropdown-menu" role="menu"><div class="tag-menu-caption">Tags</div><button id="tag-tree-toggle" class="menu-item tag-tree-toggle" type="button" role="menuitemcheckbox" aria-checked="true"><span>☷&nbsp; Show as tree</span><span class="menu-check">✓</span></button></div></div></div>
         <div id="tag-list" class="tag-list"></div>
       </section>
       <details>
@@ -801,8 +813,8 @@
         <div class="dialog-header"><h2 id="view-dialog-title">Create view</h2><button id="view-dialog-close" class="btn-text" type="button" aria-label="Close">✕</button></div>
         <div class="view-form">
           <label for="view-name">Name</label><input id="view-name" maxlength="80" placeholder="e.g. Reading list">
-          <label for="view-expression">Optional Memos-style expression</label><textarea id="view-expression" spellcheck="false" placeholder='content.contains("meeting") && pinned == true'></textarea>
-          <small>Fields: content, tag, visibility, pinned, archived, hasAttachment, createdAt, updatedAt. Supports &&, ||, comparisons, parentheses, contains, startsWith, endsWith.</small>
+          <label id="view-expression-label" for="view-expression">Optional Memos-style expression</label><textarea id="view-expression" spellcheck="false" placeholder='content.contains("meeting") && pinned == true'></textarea>
+          <small id="view-expression-help">Fields: content, tag, visibility, pinned, archived, hasAttachment, createdAt, updatedAt. Supports &&, ||, comparisons, parentheses, contains, startsWith, endsWith.</small>
         </div>
         <div class="view-actions"><button id="view-dialog-cancel" type="button">Cancel</button><button id="view-dialog-save" class="primary" type="button">Save view</button></div>
       </dialog>
@@ -885,6 +897,10 @@
     const notesSortEl = document.getElementById('notes-sort');
     const notesViewEl = document.getElementById('notes-view');
     const tagListEl = document.getElementById('tag-list');
+    const tagMenu = document.getElementById('tag-menu');
+    const tagMenuToggle = document.getElementById('tag-menu-toggle');
+    const tagTreeToggle = document.getElementById('tag-tree-toggle');
+    let tagsAsTree = currentState()?.tagsAsTree !== false;
     const notesListEl = document.getElementById('notes-list');
     const noteEditorEl = document.getElementById('note-editor');
     const selectedMetaEl = document.getElementById('selected-note-meta');
@@ -1791,8 +1807,12 @@
         return (note.content || '').toLowerCase().includes(searchTerm);
       });
 
+      // Keep the sidebar's tag tree and counts scoped to the current Notes or
+      // Archived tab, as in Memos Web. Views and search filter the timeline,
+      // not the tag navigation.
+      const tagCountNotes = allNotes.filter((note) => (note.state === 'ARCHIVED') === showArchived);
       const tagCounts = new Map();
-      for (const note of filteredNotes) {
+      for (const note of tagCountNotes) {
         const noteTags = new Set([...((note.content || '').matchAll(/(^|\s)(#[\p{L}\p{M}\p{N}_+&'-]+(?:\/[\p{L}\p{M}\p{N}_+&'-]+)*)/gu))].map((match) => match[2]));
         for (const tag of noteTags) {
           const parts = tag.slice(1).split('/');
@@ -1811,14 +1831,18 @@
         button.type = 'button';
         button.className = 'tag-tree-item';
         button.dataset.tag = tag;
+        button.title = tag;
         button.setAttribute('aria-pressed', String(selectedTag === tag));
-        button.style.paddingInlineStart = (8 + (parts.length - 1) * 14) + 'px';
+        button.style.paddingInlineStart = (8 + (tagsAsTree ? Math.min(parts.length - 1, 4) * 16 : 0)) + 'px';
         const label = document.createElement('span');
         label.className = 'tag-tree-label';
-        label.innerHTML = '<span class="tag-parent"># ' + escapeHtml(parts.slice(0, -1).join(' / ')) + (parts.length > 1 ? ' / ' : '') + '</span>' + escapeHtml(parts.at(-1));
-        const count = document.createElement('span');
+        label.innerHTML = tagsAsTree
+          ? escapeHtml(parts.at(-1))
+          : '<span class="tag-parent"># ' + escapeHtml(parts.slice(0, -1).join(' / ')) + (parts.length > 1 ? ' / ' : '') + '</span>' + escapeHtml(parts.at(-1));
+        const count = document.createElement('b');
         count.className = 'tag-tree-count';
         count.textContent = String(tagCounts.get(tag).size);
+        count.setAttribute('aria-label', tagCounts.get(tag).size + ' notes');
         button.append(label, count);
         tagListEl.append(button);
       }
@@ -2407,8 +2431,15 @@
     function selectTag(event) {
       const tag = event.target.closest('.tag-tree-item, .note-tag');
       if (!tag) return;
-      selectedTag = tag.dataset.tag;
+      const nextTag = selectedTag === tag.dataset.tag ? null : tag.dataset.tag;
+      if (activeSavedFilter >= 0 || activeRemoteViewName) restoreViewBaseState();
+      selectedTag = nextTag;
+      selectedDate = null;
+      activeSavedFilter = -1;
+      activeRemoteViewName = null;
+      activeRemoteViewNoteIds = null;
       loadUI();
+      refreshSavedFilters();
     }
     function editDrawing(attachment, scene) {
       const draft = drafts.get(draftKey);
@@ -2572,6 +2603,31 @@
     notesListEl.addEventListener('click', openAttachment);
     memoReaderBody.addEventListener('click', openAttachment);
     tagListEl.addEventListener('click', selectTag);
+    function refreshTagTreeMenu() {
+      tagTreeToggle.setAttribute('aria-checked', String(tagsAsTree));
+      tagTreeToggle.querySelector('.menu-check').textContent = tagsAsTree ? '✓' : '';
+    }
+    refreshTagTreeMenu();
+    tagMenuToggle.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const open = tagMenu.classList.toggle('show');
+      tagMenuToggle.setAttribute('aria-expanded', String(open));
+    });
+    tagMenu.addEventListener('click', (event) => event.stopPropagation());
+    tagTreeToggle.addEventListener('click', () => {
+      tagsAsTree = !tagsAsTree;
+      plugin?.setTagsAsTree(tagsAsTree);
+      refreshTagTreeMenu();
+      tagMenu.classList.remove('show');
+      tagMenuToggle.setAttribute('aria-expanded', 'false');
+      loadUI();
+    });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.tag-menu-wrap')) {
+        tagMenu.classList.remove('show');
+        tagMenuToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
     const savedViewsList = document.getElementById('saved-views-list');
     const removeFilter = document.getElementById('remove-filter');
     const storageKey = 'memos-sync.saved-filters';
@@ -2592,6 +2648,43 @@
     }
 
     let activeSavedFilter = -1;
+    let viewBaseState = null;
+    function captureViewBaseState() {
+      return {
+        archived: showArchived,
+        search: notesSearchEl.value,
+        kind: notesFilterEl.value,
+        tag: selectedTag,
+        date: selectedDate,
+        sort: notesSortEl.value,
+        display: notesViewEl.value,
+      };
+    }
+    function restoreViewBaseState() {
+      const base = viewBaseState;
+      viewBaseState = null;
+      activeSavedFilter = -1;
+      activeRemoteViewName = null;
+      activeRemoteViewNoteIds = null;
+      if (base) {
+        notesSearchEl.value = base.search;
+        notesFilterEl.value = base.kind;
+        selectedTag = base.tag;
+        selectedDate = base.date;
+        notesSortEl.value = base.sort;
+        notesViewEl.value = base.display;
+        if (showArchived !== base.archived) {
+          document.getElementById(base.archived ? 'btn-archived' : 'btn-timeline').click();
+        }
+      } else {
+        notesSearchEl.value = '';
+        notesFilterEl.value = 'all';
+        selectedTag = null;
+        selectedDate = null;
+      }
+      loadUI();
+      refreshSavedFilters();
+    }
     function matchesViewExpression(note, source) {
       if (!source?.trim()) return true;
       const tokens = [];
@@ -2651,8 +2744,13 @@
     function applySavedFilter(index) {
       const filter = savedFilters[index];
       if (!filter) return;
+      if (activeSavedFilter === index) {
+        restoreViewBaseState();
+        return;
+      }
       try { matchesViewExpression({ content: '', attachments: [] }, filter.expression); }
       catch (error) { feedback.textContent = 'Invalid view expression: ' + error.message; return; }
+      if (activeSavedFilter < 0 && !activeRemoteViewName) viewBaseState = captureViewBaseState();
       activeSavedFilter = index;
       activeRemoteViewName = null;
       activeRemoteViewNoteIds = null;
@@ -2685,14 +2783,23 @@
     }
     async function applyRemoteMemoView(view) {
       if (!plugin?.getMemosViewMemoNames) return;
-      const button = [...savedViewsList.querySelectorAll('button')].find((item) => item.dataset.remoteView === view.name);
+      if (activeRemoteViewName === view.name) {
+        restoreViewBaseState();
+        return;
+      }
+      const button = [...savedViewsList.querySelectorAll('.saved-view-open')].find((item) => item.dataset.viewName === view.name);
       if (button) button.disabled = true;
+      if (activeSavedFilter < 0 && !activeRemoteViewName) viewBaseState = captureViewBaseState();
+      activeSavedFilter = -1;
+      activeRemoteViewName = view.name;
+      activeRemoteViewNoteIds = null;
       try {
         const memoNames = await plugin.getMemosViewMemoNames(view.filter, showArchived);
-        const remoteIds = new Set(memoNames.map((name) => name.split('/').at(-1)));
+        const normalizeMemoId = (name) => name.split('/').filter(Boolean).at(-1);
+        const remoteIds = new Set(memoNames.map(normalizeMemoId));
         const state = currentState();
         activeRemoteViewNoteIds = new Set(state.mappingStore.mappings
-          .filter((mapping) => remoteIds.has(mapping.memoId) && mapping.state !== 'remote-missing')
+          .filter((mapping) => remoteIds.has(normalizeMemoId(mapping.memoId)) && mapping.state !== 'remote-missing')
           .map((mapping) => mapping.localNoteId));
         activeRemoteViewName = view.name;
         activeSavedFilter = -1;
@@ -2703,6 +2810,7 @@
         loadUI();
         refreshSavedFilters();
       } catch (error) {
+        restoreViewBaseState();
         feedback.textContent = 'Could not open Memos view: ' + (error instanceof Error ? error.message : String(error));
       } finally {
         if (button) button.disabled = false;
@@ -2710,26 +2818,47 @@
     }
     function refreshSavedFilters() {
       savedViewsList.replaceChildren();
-      savedFilters.forEach((filter, index) => {
+      const renderViewRow = (view, kind, active, onSelect, editable = true) => {
+        const row = document.createElement('div');
+        row.className = 'saved-view-row';
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn-text';
-        button.textContent = filter.name;
-        button.title = filter.name;
-        button.setAttribute('aria-pressed', String(index === activeSavedFilter));
-        button.onclick = () => applySavedFilter(index);
-        savedViewsList.append(button);
-      });
-      remoteMemoViews.forEach((view) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn-text';
+        button.className = 'saved-view-open';
         button.textContent = view.title;
-        button.title = view.title + ' · Memos';
-        button.dataset.remoteView = view.name;
-        button.setAttribute('aria-pressed', String(view.name === activeRemoteViewName));
-        button.onclick = () => void applyRemoteMemoView(view);
-        savedViewsList.append(button);
+        button.title = view.title;
+        button.dataset.viewKind = kind;
+        button.dataset.viewName = kind === 'remote' ? view.name : view.id;
+        button.setAttribute('aria-pressed', String(active));
+        button.onclick = onSelect;
+        row.append(button);
+        if (editable) {
+          const more = document.createElement('button');
+          more.type = 'button';
+          more.className = 'btn-icon saved-view-more';
+          more.textContent = '•••';
+          more.title = 'View options';
+          more.setAttribute('aria-label', `Options for ${view.title}`);
+          more.setAttribute('aria-expanded', 'false');
+          more.dataset.viewAction = 'toggle-menu';
+          more.dataset.viewKind = kind;
+          more.dataset.viewName = kind === 'remote' ? view.name : view.id;
+          row.append(more);
+          const menu = document.createElement('div');
+          menu.className = 'dropdown-menu';
+          menu.innerHTML = '<button class="menu-item" type="button" data-view-action="edit">Edit</button><button class="menu-item danger-text" type="button" data-view-action="delete">Delete</button>';
+          menu.dataset.viewKind = kind;
+          menu.dataset.viewName = kind === 'remote' ? view.name : view.id;
+          row.append(menu);
+        }
+        savedViewsList.append(row);
+      };
+      savedFilters.forEach((filter, index) => renderViewRow(
+        { id: filter.id, title: filter.name }, 'local', index === activeSavedFilter,
+        () => applySavedFilter(index),
+      ));
+      remoteMemoViews.forEach((view) => {
+        renderViewRow(view, 'remote', view.name === activeRemoteViewName,
+          () => void applyRemoteMemoView(view), !view.legacy);
       });
       removeFilter.hidden = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
       removeFilter.disabled = activeSavedFilter < 0 || !savedFilters[activeSavedFilter];
@@ -2744,32 +2873,151 @@
     const viewDialog = document.getElementById('view-dialog');
     const viewNameInput = document.getElementById('view-name');
     const viewExpressionInput = document.getElementById('view-expression');
-    document.getElementById('save-filter').addEventListener('click', () => {
-      viewNameInput.value = '';
-      viewExpressionInput.value = '';
+    const viewDialogTitle = document.getElementById('view-dialog-title');
+    const viewExpressionLabel = document.getElementById('view-expression-label');
+    const viewExpressionHelp = document.getElementById('view-expression-help');
+    const viewSaveButton = document.getElementById('view-dialog-save');
+    let editingLocalViewId = null;
+    let editingRemoteView = null;
+    function prepareViewDialog(mode, view) {
+      editingLocalViewId = mode === 'local' ? view.id : null;
+      editingRemoteView = mode === 'remote' ? view : null;
+      viewDialogTitle.textContent = mode === 'create' ? 'Create view' : 'Edit view';
+      viewNameInput.value = view?.title ?? view?.name ?? '';
+      viewExpressionInput.value = view?.filter ?? view?.expression ?? '';
+      viewExpressionLabel.textContent = mode === 'remote' ? 'Memos CEL filter' : 'Optional Memos-style expression';
+      viewExpressionInput.placeholder = mode === 'remote' ? 'tag in ["read-it-later"]' : 'content.contains("meeting") && pinned == true';
+      viewExpressionHelp.textContent = mode === 'remote'
+        ? 'This filter uses Memos CEL syntax and is validated by your Memos server when saved.'
+        : 'Fields: content, tag, visibility, pinned, archived, hasAttachment, createdAt, updatedAt. Supports &&, ||, comparisons, parentheses, contains, startsWith, endsWith.';
+      viewSaveButton.textContent = mode === 'create' ? 'Save view' : 'Save changes';
       viewDialog.showModal();
       viewNameInput.focus();
+    }
+    document.getElementById('save-filter').addEventListener('click', () => {
+      prepareViewDialog('create');
     });
     const closeViewDialog = () => viewDialog.close();
     document.getElementById('view-dialog-close').addEventListener('click', closeViewDialog);
     document.getElementById('view-dialog-cancel').addEventListener('click', closeViewDialog);
-    document.getElementById('view-dialog-save').addEventListener('click', () => {
+    savedViewsList.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-view-action]');
+      if (!target) return;
+      event.stopPropagation();
+      const action = target.dataset.viewAction;
+      const kind = target.dataset.viewKind || target.closest('.dropdown-menu')?.dataset.viewKind;
+      const id = target.dataset.viewName || target.closest('.dropdown-menu')?.dataset.viewName;
+      if (action === 'toggle-menu') {
+        const menu = target.parentElement.querySelector('.dropdown-menu');
+        const wasOpen = menu.classList.contains('show');
+        savedViewsList.querySelectorAll('.dropdown-menu.show').forEach((openMenu) => openMenu.classList.remove('show'));
+        savedViewsList.querySelectorAll('.saved-view-more[aria-expanded="true"]').forEach((openButton) => openButton.setAttribute('aria-expanded', 'false'));
+        if (!wasOpen) {
+          menu.classList.add('show');
+          target.setAttribute('aria-expanded', 'true');
+        }
+        return;
+      }
+      if (action === 'edit') {
+        if (kind === 'remote') {
+          const view = remoteMemoViews.find((item) => item.name === id);
+          if (view && !view.legacy) prepareViewDialog('remote', view);
+        } else {
+          const view = savedFilters.find((item) => item.id === id);
+          if (view) prepareViewDialog('local', view);
+        }
+        return;
+      }
+      if (action === 'delete') void deleteView(kind, id);
+    });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest('.saved-view-row')) {
+        savedViewsList.querySelectorAll('.dropdown-menu.show').forEach((menu) => menu.classList.remove('show'));
+        savedViewsList.querySelectorAll('.saved-view-more[aria-expanded="true"]').forEach((button) => button.setAttribute('aria-expanded', 'false'));
+      }
+    });
+    async function deleteView(kind, id) {
+      if (kind === 'remote') {
+        const view = remoteMemoViews.find((item) => item.name === id);
+        if (!view || !window.confirm(`Delete the Memos view “${view.title}”?`)) return;
+        try {
+          await plugin.deleteMemosView(view.name);
+          if (activeRemoteViewName === view.name) restoreViewBaseState();
+          remoteMemoViews = remoteMemoViews.filter((item) => item.name !== view.name);
+          refreshSavedFilters();
+          feedback.textContent = 'Memos view deleted.';
+        } catch (error) {
+          feedback.textContent = 'Could not delete Memos view: ' + (error instanceof Error ? error.message : String(error));
+        }
+        return;
+      }
+      const index = savedFilters.findIndex((item) => item.id === id);
+      if (index < 0 || !window.confirm(`Delete the view “${savedFilters[index].name}”?`)) return;
+      if (activeSavedFilter === index) restoreViewBaseState();
+      savedFilters.splice(index, 1);
+      persistFilters();
+    }
+    viewSaveButton.addEventListener('click', async () => {
       const name = viewNameInput.value.trim();
       const expression = viewExpressionInput.value.trim();
       if (!name) { viewNameInput.focus(); return; }
+      if (editingRemoteView) {
+        if (!expression) { viewExpressionInput.focus(); return; }
+        if (remoteMemoViews.some((view) => view.name !== editingRemoteView.name && view.title.toLowerCase() === name.toLowerCase())) {
+          feedback.textContent = 'A Memos view already uses that name.';
+          viewNameInput.focus();
+          return;
+        }
+        viewSaveButton.disabled = true;
+        try {
+          const previous = editingRemoteView;
+          const updated = await plugin.updateMemosView({ name: previous.name, title: name, filter: expression });
+          const saved = { ...previous, ...updated };
+          remoteMemoViews = remoteMemoViews.map((view) => view.name === previous.name ? saved : view);
+          closeViewDialog();
+          editingRemoteView = null;
+          if (activeRemoteViewName === previous.name) {
+            try {
+              const memoNames = await plugin.getMemosViewMemoNames(saved.filter, showArchived);
+              const normalizeMemoId = (resource) => resource.split('/').filter(Boolean).at(-1);
+              const remoteIds = new Set(memoNames.map(normalizeMemoId));
+              activeRemoteViewNoteIds = new Set(currentState().mappingStore.mappings
+                .filter((mapping) => remoteIds.has(normalizeMemoId(mapping.memoId)) && mapping.state !== 'remote-missing')
+                .map((mapping) => mapping.localNoteId));
+              activeRemoteViewName = saved.name;
+            } catch (error) {
+              feedback.textContent = 'View updated, but its memo list could not be refreshed: ' + (error instanceof Error ? error.message : String(error));
+            }
+          }
+          loadUI();
+          refreshSavedFilters();
+          feedback.textContent ||= 'Memos view updated.';
+        } catch (error) {
+          feedback.textContent = 'Could not update Memos view: ' + (error instanceof Error ? error.message : String(error));
+        } finally {
+          viewSaveButton.disabled = false;
+        }
+        return;
+      }
       if (savedFilters.some((filter) => filter.name.toLowerCase() === name.toLowerCase())) {
         feedback.textContent = 'A saved view already uses that name.';
         viewNameInput.focus();
         return;
       }
-      try { matchesViewExpression({ content: '', attachments: [] }, expression); }
-      catch (error) { feedback.textContent = 'View not saved: ' + error.message; viewExpressionInput.focus(); return; }
-      savedFilters.push({ id: 'view_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, search: notesSearchEl.value, tag: selectedTag, date: selectedDate, kind: notesFilterEl.value, archived: showArchived, sort: notesSortEl.value, display: notesViewEl.value, expression });
-      activeSavedFilter = savedFilters.length - 1;
+      if (!editingLocalViewId) {
+        try { matchesViewExpression({ content: '', attachments: [] }, expression); }
+        catch (error) { feedback.textContent = 'View not saved: ' + error.message; viewExpressionInput.focus(); return; }
+        savedFilters.push({ id: 'view_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name, search: notesSearchEl.value, tag: selectedTag, date: selectedDate, kind: notesFilterEl.value, archived: showArchived, sort: notesSortEl.value, display: notesViewEl.value, expression });
+        activeSavedFilter = savedFilters.length - 1;
+      } else {
+        const index = savedFilters.findIndex((filter) => filter.id === editingLocalViewId);
+        if (index >= 0) savedFilters[index] = { ...savedFilters[index], name, expression };
+      }
       activeRemoteViewName = null;
       activeRemoteViewNoteIds = null;
       persistFilters();
       closeViewDialog();
+      editingLocalViewId = null;
     });
     removeFilter.addEventListener('click', () => {
       if (!savedFilters[activeSavedFilter]) return;

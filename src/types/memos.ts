@@ -69,6 +69,8 @@ export interface MemoView {
   title: string;
   filter: string;
   icon?: { value?: string };
+  /** View was synthesized from the pre-0.31 user setting API. */
+  legacy?: boolean;
 }
 
 export interface ListMemoViewsResponse {
